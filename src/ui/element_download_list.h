@@ -27,6 +27,10 @@ public:
 
   void        receive_command(const char* cmd);
 
+  // Commands bound with 'ui.bind_key', by key code.
+  static std::map<int, std::string>& custom_bindings();
+  void        bind_custom_key(int key);
+
   void        receive_next();
   void        receive_prev();
 

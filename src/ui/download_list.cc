@@ -270,6 +270,10 @@ DownloadList::receive_view_input(Input type) {
     }
     break;
 
+  case INPUT_FIND:
+    title = "find";
+    break;
+
   default:
     throw torrent::internal_error("DownloadList::receive_view_input(...) Invalid input type.");
   }
@@ -361,6 +365,11 @@ DownloadList::receive_exit_input(Input type) {
       }
       break;
 
+    case INPUT_FIND:
+      rpc::call_command("ui.find.term.set", torrent::utils::trim_spaces_str(input->str()));
+      rpc::call_command("ui.find.next");
+      break;
+
     default:
       throw torrent::internal_error("DownloadList::receive_exit_input(...) Invalid input type.");
     }
@@ -391,6 +400,18 @@ DownloadList::setup_keys() {
   m_uiArray[DISPLAY_DOWNLOAD_LIST]->bindings()[KEY_RIGHT] =
     m_uiArray[DISPLAY_DOWNLOAD_LIST]->bindings()[control->ui()->navigation_key(RT_KEY_RIGHT)] = std::bind(&DownloadList::activate_display, this, DISPLAY_DOWNLOAD);
   m_uiArray[DISPLAY_DOWNLOAD_LIST]->bindings()[control->ui()->navigation_key(RT_KEY_DISPLAY_LOG)] = std::bind(&DownloadList::activate_display, this, DISPLAY_LOG);
+
+  // Takes over ^F from the emacs style "right" key, the arrow keeps working.
+  m_uiArray[DISPLAY_DOWNLOAD_LIST]->bindings()['F' - '@'] = std::bind(&DownloadList::receive_view_input, this, INPUT_FIND);
+
+  // Last, so 'ui.bind_key' overrides the built in keys.
+  for (const auto& binding : ElementDownloadList::custom_bindings())
+    element_download_list()->bind_custom_key(binding.first);
+}
+
+ElementDownloadList*
+DownloadList::element_download_list() {
+  return static_cast<ElementDownloadList*>(m_uiArray[DISPLAY_DOWNLOAD_LIST]);
 }
 
 }

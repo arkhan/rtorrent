@@ -61,6 +61,8 @@ rtorrent_Test_Rpc_SOURCES = $(rtorrent_Test_Common) \
 	rpc/test_rpc_manager.h
 
 rtorrent_Test_Src_SOURCES = $(rtorrent_Test_Common) \
+	src/test_column_layout.cc \
+	src/test_column_layout.h \
 	src/test_command_download.cc \
 	src/test_command_download.h \
 	src/test_command_dynamic.cc \

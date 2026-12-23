@@ -22,6 +22,7 @@ void initialize_command_scheduler();
 void initialize_command_string();
 void initialize_command_system();
 void initialize_command_ui();
+void initialize_command_column();
 
 void
 initialize_commands() {
@@ -41,4 +42,5 @@ initialize_commands() {
   initialize_command_scheduler();
   initialize_command_string();
   initialize_command_system();
+  initialize_command_column();
 }

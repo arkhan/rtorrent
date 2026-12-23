@@ -1058,7 +1058,14 @@ initialize_command_ui() {
 
   // Build set/get methods for all color definitions
   for (int color_id = 1; color_id < display::RCOLOR_MAX; color_id++) {
-    control->object_storage()->insert_str(display::color_vars[color_id], "", rpc::object_storage::flag_string_type);
+    // Only the progress gradient has defaults, all valid on 8 color terminals.
+    static constexpr const char* progress_colors[] = {"red", "bold red", "bold magenta", "yellow", "bold yellow", "green", "bold green"};
+
+    const bool is_progress = color_id >= display::RCOLOR_PROGRESS0 && color_id <= display::RCOLOR_PROGRESS120;
+
+    control->object_storage()->insert_str(display::color_vars[color_id],
+                                          is_progress ? progress_colors[color_id - display::RCOLOR_PROGRESS0] : "",
+                                          rpc::object_storage::flag_string_type);
 
     CMD2_ANY_STRING(std::string(display::color_vars[color_id]) + ".set", [color_id](const auto&, const auto& arg) {
       return apply_set_color(color_id, arg);

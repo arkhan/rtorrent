@@ -31,6 +31,7 @@ namespace display {
 namespace ui {
 
 class Download;
+class ElementDownloadList;
 
 // Wrap a user-typed download name pattern in the anchors 'match' expects.
 std::string     create_filter_pattern(const std::string& input);
@@ -61,6 +62,7 @@ public:
     INPUT_CHANGE_DIRECTORY,
     INPUT_COMMAND,
     INPUT_FILTER,
+    INPUT_FIND,
     INPUT_EOI
   } Input;
 
@@ -74,6 +76,8 @@ public:
 
   core::View*         current_view();
   void                set_current_view(const std::string& name);
+
+  ElementDownloadList* element_download_list();
 
   void                slot_open_uri(slot_string s) { m_slot_open_uri = s; }
 

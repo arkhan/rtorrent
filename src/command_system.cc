@@ -74,7 +74,7 @@ checked_socket_value(int64_t value, const char* label) {
 
 // What this build supports, for configurations to test with 'system.has'. A
 // trailing '=' asks for a command of that name.
-const std::set<std::string> system_capabilities{"system.has"};
+const std::set<std::string> system_capabilities{"system.has", "colors", "canvas_v2"};
 
 torrent::Object
 system_has(const torrent::Object::string_type& arg) {

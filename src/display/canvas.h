@@ -68,6 +68,10 @@ public:
   static bool                  daemon() { return m_daemon; }
   static const attributes_map& attr_map() { return m_attr_map; }
 
+  // Terminals with few color pairs lose the odd/even background of the upper
+  // color kinds. shortcut: fixed layout, remap the pairs if 8 color terminals matter.
+  static int                   color_pair(int id) { return id < COLOR_PAIRS ? id : id % RCOLOR_MAX; }
+
 private:
   Canvas(const Canvas&);
   void        operator=(const Canvas&);
@@ -235,7 +239,7 @@ Canvas::print_char(unsigned int x, unsigned int y, const chtype ch) {
 inline void
 Canvas::set_attr(unsigned int x, unsigned int y, unsigned int n, int attr, int color) {
   if (!m_daemon) {
-    mvwchgat(m_window, y, x, n, attr, color, NULL);
+    mvwchgat(m_window, y, x, n, attr, color_pair(color), NULL);
   }
 }
 

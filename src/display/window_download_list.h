@@ -27,6 +27,8 @@ private:
   core::View*         m_view{};
 
   std::pair<int, int> get_attr_color(core::View::iterator selected);
+  void                redraw_columns();
+  int                 render_columns(core::Download* item, bool narrow, int pos, int row_offset);
   signal_void_itr     m_changed_itr;
 };
 

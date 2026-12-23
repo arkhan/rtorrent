@@ -191,7 +191,10 @@ Canvas::build_colors() {
     }
 
     // Check that fg & bg color index is valid
-    if ((color[0] != -1 && color[0] >= get_colors()) || (color[1] != -1 && color[1] >= get_colors())) {
+    if (get_colors() <= 0) {
+      color[0] = color[1] = -1; // Monochrome terminals only get the attributes.
+
+    } else if ((color[0] != -1 && color[0] >= get_colors()) || (color[1] != -1 && color[1] >= get_colors())) {
       Canvas::cleanup();
       throw torrent::input_error(color_def + ": your terminal only supports " + std::to_string(get_colors()) + " colors.");
     }

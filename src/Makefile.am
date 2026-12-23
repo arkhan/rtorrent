@@ -184,6 +184,7 @@ libsub_root_a_SOURCES = \
 	command_ip.cc \
 	command_helpers.cc \
 	command_helpers.h \
+	command_column.cc \
 	command_groups.cc \
 	command_local.cc \
 	command_logging.cc \
@@ -195,6 +196,8 @@ libsub_root_a_SOURCES = \
 	command_string.cc \
 	command_system.cc \
 	command_ui.cc \
+	display/column_layout.cc \
+	display/column_layout.h \
 	control.cc \
 	control.h \
 	globals.cc \

@@ -108,6 +108,21 @@ ElementDownloadList::set_view(core::View* l) {
   m_window->mark_dirty();
 }
 
+std::map<int, std::string>&
+ElementDownloadList::custom_bindings() {
+  static std::map<int, std::string> bindings;
+  return bindings;
+}
+
+void
+ElementDownloadList::bind_custom_key(int key) {
+  m_bindings[key] = [this, key] {
+    // Copied, as the command may rebind its own key.
+    const auto command = custom_bindings()[key];
+    receive_command(command.c_str());
+  };
+}
+
 void
 ElementDownloadList::receive_command(const char* cmd) {
   try {
@@ -237,6 +252,8 @@ ElementDownloadList::toggle_layout() {
   if (layout_name == "full") {
     rpc::call_command("ui.torrent_list.layout.set", "compact");
   } else if (layout_name == "compact") {
+    rpc::call_command("ui.torrent_list.layout.set", "columns");
+  } else if (layout_name == "columns") {
     rpc::call_command("ui.torrent_list.layout.set", "full");
   }
 }
