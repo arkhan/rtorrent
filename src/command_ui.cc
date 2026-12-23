@@ -461,6 +461,140 @@ apply_to_xb(const torrent::Object& rawArgs) {
   return std::string(buffer);
 }
 
+// A five characters wide, approximate distance between 'timestamp' and 'base',
+// where a 'base' of zero means now.
+std::string
+format_time_delta(int64_t timestamp, int64_t base) {
+  if (timestamp == 0)
+    return "⋆ ⋆⋆ ";
+
+  static constexpr const char* units[]      = {"”", "’", "h", "d", "w", "m", "y"};
+  static constexpr int64_t     thresholds[] = {1, 60, 3600, 86400, 7 * 86400, 30 * 86400, 365 * 86400};
+
+  if (base == 0)
+    base = torrent::this_thread::cached_seconds().count();
+
+  auto delta = std::abs(base - timestamp);
+
+  if (delta == 0)
+    return "⋅ ⋅⋅ ";
+
+  int unit = 0;
+
+  while (unit < 6 && delta >= thresholds[unit + 1])
+    unit++;
+
+  auto count = delta / thresholds[unit];
+  char buffer[48];
+
+  if (count < 10 && unit != 0)
+    snprintf(buffer, sizeof(buffer), "%1d%s%2d%s", static_cast<int>(count), units[unit],
+             static_cast<int>(delta % thresholds[unit] / thresholds[unit - 1]), units[unit - 1]);
+  else
+    snprintf(buffer, sizeof(buffer), "%4lld%s", static_cast<long long>(count), units[unit]);
+
+  return buffer;
+}
+
+// Format 0 has one decimal (6 characters), 1 is rounded (4 characters) and 2
+// combines both into 4 characters. Adding 8 turns zero into blanks.
+std::string
+format_human_size(int64_t bytes, int64_t format) {
+  if ((format & 8) && bytes <= 0)
+    return std::string((format & 7) ? 4 : 6, ' ');
+
+  format &= 7;
+
+  int  shift = 40;
+  char unit  = 'T';
+
+  if (bytes < (int64_t(1000) << 10))      { shift = 10; unit = 'K'; }
+  else if (bytes < (int64_t(1000) << 20)) { shift = 20; unit = 'M'; }
+  else if (bytes < (int64_t(1000) << 30)) { shift = 30; unit = 'G'; }
+
+  double value = static_cast<double>(bytes) / (int64_t(1) << shift);
+
+  if (format > 2)
+    format = 0;
+
+  if (format == 2 && value >= 9.949999)
+    format = 1;
+
+  if (format == 1)
+    value = static_cast<int64_t>(value + 0.50002);
+
+  static constexpr const char* formats[] = {"%5.1f%c", "%3.0f%c", "%3.1f%c"};
+
+  char buffer[48];
+  snprintf(buffer, sizeof(buffer), formats[format], value, unit);
+
+  return buffer;
+}
+
+// Two digits, or a digit and a roman numeral multiplier.
+std::string
+format_magnitude(int64_t value) {
+  if (value < 0 || value >= 10'000'000)
+    return "♯♯";
+
+  if (value == 0)
+    return " ⋅";
+
+  char buffer[8];
+
+  if (value < 100) {
+    snprintf(buffer, sizeof(buffer), "%2d", static_cast<int>(value));
+  } else {
+    int exponent = 0;
+
+    while (value > 9) {
+      exponent++;
+      value /= 10;
+    }
+
+    snprintf(buffer, sizeof(buffer), "%1d%c", static_cast<int>(value), " xcmXCM"[exponent]);
+  }
+
+  return buffer;
+}
+
+torrent::Object
+apply_to_group(const torrent::Object& rawArgs) {
+  int64_t arg = rawArgs.as_value();
+
+  if (arg < 0)
+    return "--";
+
+  char buffer[24];
+  snprintf(buffer, sizeof(buffer), "%2lld", static_cast<long long>(arg));
+
+  return std::string(buffer);
+}
+
+torrent::Object
+apply_convert_time_delta(const torrent::Object::list_type& args) {
+  if (args.size() != 1 && args.size() != 2)
+    throw torrent::input_error("convert.time_delta takes 1 or 2 arguments.");
+
+  return format_time_delta(rpc::convert_to_value(args.front()), args.size() == 2 ? rpc::convert_to_value(args.back()) : 0);
+}
+
+torrent::Object
+apply_convert_human_size(const torrent::Object::list_type& args) {
+  if (args.size() != 1 && args.size() != 2)
+    throw torrent::input_error("convert.human_size takes 1 or 2 arguments.");
+
+  return format_human_size(rpc::convert_to_value(args.front()), args.size() == 2 ? rpc::convert_to_value(args.back()) : 2);
+}
+
+torrent::Object
+apply_convert_magnitude(const torrent::Object::list_type& args) {
+  if (args.size() != 1)
+    throw torrent::input_error("convert.magnitude takes 1 argument.");
+
+  return format_magnitude(rpc::convert_to_value(args.front()));
+}
+
 torrent::Object
 apply_to_throttle(const torrent::Object& rawArgs) {
   int64_t arg = rawArgs.as_value();
@@ -903,6 +1037,10 @@ initialize_command_ui() {
   CMD2_ANY_VALUE("convert.mb",           std::bind(&apply_to_mb, std::placeholders::_2));
   CMD2_ANY_VALUE("convert.xb",           std::bind(&apply_to_xb, std::placeholders::_2));
   CMD2_ANY_VALUE("convert.throttle",     std::bind(&apply_to_throttle, std::placeholders::_2));
+  CMD2_ANY_VALUE("convert.group",        std::bind(&apply_to_group, std::placeholders::_2));
+  CMD2_ANY_LIST ("convert.time_delta",   [](auto, const auto& args) { return apply_convert_time_delta(args); });
+  CMD2_ANY_LIST ("convert.human_size",   [](auto, const auto& args) { return apply_convert_human_size(args); });
+  CMD2_ANY_LIST ("convert.magnitude",    [](auto, const auto& args) { return apply_convert_magnitude(args); });
 
   CMD2_ANY_LIST("math.add",              [](auto, const auto& args) { return apply_math_basic("math.add", std::plus(), args); });
   CMD2_ANY_LIST("math.sub",              [](auto, const auto& args) { return apply_math_basic("math.sub", std::minus(), args); });
@@ -955,4 +1093,8 @@ initialize_command_ui() {
   rpc::rpc.mark_safe("convert.mb");
   rpc::rpc.mark_safe("convert.xb");
   rpc::rpc.mark_safe("convert.throttle");
+  rpc::rpc.mark_safe("convert.group");
+  rpc::rpc.mark_safe("convert.time_delta");
+  rpc::rpc.mark_safe("convert.human_size");
+  rpc::rpc.mark_safe("convert.magnitude");
 }

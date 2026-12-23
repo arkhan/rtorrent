@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include <random>
+#include <set>
 #include <unistd.h>
 #include <sys/stat.h>
 #include <torrent/data/file_manager.h>
@@ -11,6 +13,7 @@
 #include <torrent/utils/option_strings.h>
 
 #include "command_helpers.h"
+#include "rpc/parse.h"
 #include "control.h"
 #include "globals.h"
 #include "core/manager.h"
@@ -69,8 +72,95 @@ checked_socket_value(int64_t value, const char* label) {
   return static_cast<uint32_t>(value);
 }
 
+// What this build supports, for configurations to test with 'system.has'. A
+// trailing '=' asks for a command of that name.
+const std::set<std::string> system_capabilities{"system.has"};
+
+torrent::Object
+system_has(const torrent::Object::string_type& arg) {
+  if (arg.empty())
+    throw torrent::input_error("system.has: Missing capability name.");
+
+  bool result = system_capabilities.count(arg) != 0 ||
+                (arg.back() == '=' && rpc::commands.has(arg.substr(0, arg.size() - 1)));
+
+  return static_cast<int64_t>(result);
+}
+
+torrent::Object
+system_has_list() {
+  auto result = torrent::Object::create_list();
+
+  for (const auto& capability : system_capabilities)
+    result.as_list().push_back(capability);
+
+  return result;
+}
+
+torrent::Object
+system_has_methods(bool is_public) {
+  auto result = torrent::Object::create_list();
+
+  for (const auto& [name, data] : rpc::commands)
+    if (bool(data.m_flags & rpc::CommandMap::flag_public_rpc) == is_public)
+      result.as_list().push_back(name);
+
+  return result;
+}
+
+torrent::Object
+system_client_version_as_value() {
+  int64_t     result = 0;
+  const char* pos    = PACKAGE_VERSION;
+
+  while (*pos != '\0') {
+    char* end = nullptr;
+    result    = 100 * result + std::strtol(pos, &end, 10);
+
+    if (end == pos || (*end != '\0' && *end != '.'))
+      throw torrent::internal_error("Bad version " PACKAGE_VERSION);
+
+    pos = *end == '.' ? end + 1 : end;
+  }
+
+  return result;
+}
+
+// No arguments give [0, RAND_MAX], one sets an exclusive upper bound, and two
+// an inclusive range.
+torrent::Object
+system_random(const torrent::Object::list_type& args) {
+  if (args.size() > 2)
+    throw torrent::input_error("system.random: takes at most two arguments.");
+
+  int64_t low  = 0;
+  int64_t high = RAND_MAX;
+
+  if (args.size() == 1) {
+    high = rpc::convert_to_value(args.front()) - 1;
+
+  } else if (args.size() == 2) {
+    low  = rpc::convert_to_value(args.front());
+    high = rpc::convert_to_value(args.back());
+  }
+
+  if (low < 0 || high > RAND_MAX || low > high)
+    throw torrent::input_error("system.random: invalid range.");
+
+  static std::mt19937 generator{std::random_device{}()};
+
+  return std::uniform_int_distribution<int64_t>(low, high)(generator);
+}
+
 void
 initialize_command_system() {
+  CMD_ANY_STRING  ("system.has",                     [](auto, auto& str) { return system_has(str); });
+  CMD_ANY         ("system.has.list",                [](auto, auto)      { return system_has_list(); });
+  CMD_ANY         ("system.has.private_methods",     [](auto, auto)      { return system_has_methods(false); });
+  CMD_ANY         ("system.has.public_methods",      [](auto, auto)      { return system_has_methods(true); });
+  CMD_ANY         ("system.client_version.as_value", [](auto, auto)      { return system_client_version_as_value(); });
+  CMD2_ANY_LIST   ("system.random",                  [](auto, const auto& args) { return system_random(args); });
+
   CMD_ANY         ("system.hostname", std::bind(&system_hostname));
   CMD_ANY         ("system.pid",      std::bind(&getpid));
 
@@ -162,6 +252,10 @@ initialize_command_system() {
         torrent::runtime::socket_manager()->set_category_max_allocation(category, checked_socket_value(value, "socket max alloc"));
       });
   }
+
+  for (const auto name : {"system.has", "system.has.list", "system.has.private_methods", "system.has.public_methods",
+                          "system.client_version.as_value", "system.random"})
+    rpc::rpc.mark_safe(name);
 
   rpc::rpc.mark_safe("system.api_version");
   rpc::rpc.mark_safe("system.client_version");

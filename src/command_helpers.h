@@ -12,6 +12,11 @@
 
 void initialize_commands();
 
+// Fixed width formatting shared by the 'convert.*' and 'd.eta.*' commands.
+std::string format_time_delta(int64_t timestamp, int64_t base);
+std::string format_human_size(int64_t bytes, int64_t format);
+std::string format_magnitude(int64_t value);
+
 inline uint16_t
 checked_port_value(int64_t value, const char* label) {
   if (value < 0 || value > std::numeric_limits<uint16_t>::max())

@@ -107,8 +107,21 @@ set_down_throttle_i64(ui::Root* root, int64_t rate) {
   root->set_down_throttle(throttle_rate_to_kb(rate));
 }
 
+// Every throttle name, starting with the unnamed global one.
+torrent::Object
+retrieve_throttle_names() {
+  auto result = torrent::Object::create_list();
+  result.as_list().push_back(std::string());
+
+  for (const auto& throttle : control->core()->throttles())
+    result.as_list().push_back(throttle.first);
+
+  return result;
+}
+
 void
 initialize_command_throttle() {
+  CMD2_ANY         ("throttle.names",                  [](auto, auto) { return retrieve_throttle_names(); });
   CMD2_ANY         ("throttle.unchoked_uploads",       std::bind(&torrent::ResourceManager::currently_upload_unchoked, torrent::resource_manager()));
   CMD2_ANY         ("throttle.max_unchoked_uploads",   std::bind(&torrent::ResourceManager::max_upload_unchoked, torrent::resource_manager()));
   CMD2_ANY         ("throttle.unchoked_downloads",     std::bind(&torrent::ResourceManager::currently_download_unchoked, torrent::resource_manager()));
@@ -161,6 +174,7 @@ initialize_command_throttle() {
   CMD2_ANY_STRING  ("throttle.down.max",  std::bind(&retrieve_throttle_info, std::placeholders::_2, throttle_info_down | throttle_info_max));
   CMD2_ANY_STRING  ("throttle.down.rate", std::bind(&retrieve_throttle_info, std::placeholders::_2, throttle_info_down | throttle_info_rate));
 
+  rpc::rpc.mark_safe("throttle.names");
   rpc::rpc.mark_safe("throttle.unchoked_uploads");
   rpc::rpc.mark_safe("throttle.max_unchoked_uploads");
   rpc::rpc.mark_safe("throttle.unchoked_downloads");

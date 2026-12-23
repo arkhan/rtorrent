@@ -111,6 +111,69 @@ TestCommandDownload::tearDown() {
 }
 
 void
+TestCommandDownload::test_custom_extensions() {
+  auto* download = insert_download(&m_list, "custom.bin");
+
+  auto call = [&](const char* key, const torrent::Object& args) {
+    return rpc::commands.call_command_d(key, download, args);
+  };
+  auto pair = [](const char* first, const char* second) {
+    auto result = torrent::Object::create_list();
+    result.as_list().push_back(std::string(first));
+    result.as_list().push_back(std::string(second));
+    return result;
+  };
+
+  // Reading and erasing before any custom field exists.
+  CPPUNIT_ASSERT_EQUAL(int64_t(0), call("d.custom.as_value", std::string("n")).as_value());
+  CPPUNIT_ASSERT_NO_THROW(call("d.custom.erase", std::string("n")));
+
+  call("d.custom.set_if_z", pair("n", "41"));
+  call("d.custom.set_if_z", pair("n", "99"));
+  CPPUNIT_ASSERT_EQUAL(int64_t(41), call("d.custom.as_value", std::string("n")).as_value());
+
+  CPPUNIT_ASSERT_EQUAL(int64_t(0), call("d.custom.toggle", std::string("n")).as_value());
+  CPPUNIT_ASSERT_EQUAL(int64_t(1), call("d.custom.toggle", std::string("n")).as_value());
+
+  call("d.custom.erase", std::string("n"));
+  CPPUNIT_ASSERT_EQUAL(std::string(), call("d.custom", std::string("n")).as_string());
+
+  call("d.custom.set", pair("n", "junk"));
+  CPPUNIT_ASSERT_THROW(call("d.custom.as_value", std::string("n")), torrent::input_error);
+}
+
+void
+TestCommandDownload::test_extension_queries() {
+  auto* download = insert_download(&m_list, "queries.bin", "http://tracker.example.org:6969/announce");
+
+  CPPUNIT_ASSERT_EQUAL(std::string("example.org"), call_d("d.tracker_domain", download).as_string());
+  CPPUNIT_ASSERT_EQUAL(std::string("example.org"), call_d("d.tracker_alias", download).as_string());
+  CPPUNIT_ASSERT_EQUAL(int64_t(0), call_d("d.tracker_scrape.complete", download).as_value());
+
+  rpc::parse_command_single(rpc::make_target(), "trackers.alias.set_key=example.org,EX");
+  CPPUNIT_ASSERT_EQUAL(std::string("EX"), call_d("d.tracker_alias", download).as_string());
+
+  auto* secure = insert_download(&m_list, "secure.bin", "https://www.example.net/announce");
+  CPPUNIT_ASSERT_EQUAL(std::string("example.net"), call_d("d.tracker_domain", secure).as_string());
+
+  auto* none = insert_download(&m_list, "none.bin");
+  CPPUNIT_ASSERT_EQUAL(std::string(), call_d("d.tracker_domain", none).as_string());
+
+  download->set_message("Timed out");
+  CPPUNIT_ASSERT_EQUAL(int64_t(4), call_d("d.message.alert", download).as_value());
+  download->set_message("something else");
+  CPPUNIT_ASSERT_EQUAL(int64_t(3), call_d("d.message.alert", download).as_value());
+
+  // Not opened, so nothing has been selected or downloaded.
+  CPPUNIT_ASSERT_EQUAL(int64_t(0), call_d("d.is_done", download).as_value());
+  CPPUNIT_ASSERT(call_d("d.selected_size_bytes", download).as_value() <= int64_t(16));
+  CPPUNIT_ASSERT_NO_THROW(call_d("d.eta.time", download));
+
+  download->file_list()->set_root_dir("/tmp/parent/child");
+  CPPUNIT_ASSERT_EQUAL(std::string("child"), call_d("d.parent_dir", download).as_string());
+}
+
+void
 TestCommandDownload::test_name_or_base64() {
   auto* plain    = insert_download(&m_list, "plain.bin");
   auto* download = insert_download(&m_list, control_name);

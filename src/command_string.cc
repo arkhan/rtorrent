@@ -238,6 +238,61 @@ apply_string_join(const torrent::Object::list_type& args) {
   return result;
 }
 
+// Cuts out the middle of a text that is longer than 'max_length' characters,
+// keeping 'tail' characters of its end.
+torrent::Object
+apply_string_shorten(const torrent::Object::list_type& args) {
+  verify_argument_count("string.shorten", args, 1, 3);
+
+  auto text        = rpc::convert_to_string(args.front());
+  auto offsets     = utf8_offsets(text);
+  auto text_length = static_cast<int64_t>(offsets.size() - 1);
+
+  auto max_length = args.size() > 1 ? rpc::convert_to_value(argument_at(args, 1)) : text_length;
+  auto tail       = args.size() > 2 ? rpc::convert_to_value(argument_at(args, 2)) : 5;
+
+  if (max_length < 0 || tail < 0)
+    throw torrent::input_error("string.shorten: the lengths cannot be negative.");
+
+  if (max_length == 0)
+    return std::string();
+
+  if (text_length <= max_length)
+    return text;
+
+  // Keep the tail shorter than half of the result.
+  if (tail >= max_length - tail)
+    tail = (max_length - 1) / 2;
+
+  auto head = max_length - tail - 1;
+
+  return utf8_substr(text, offsets, 0, head) + "…" + utf8_substr(text, offsets, text_length - tail, text_length);
+}
+
+torrent::Object
+apply_array_at(const torrent::Object::list_type& args) {
+  verify_argument_count("array.at", args, 2, 2);
+
+  if (!args.front().is_list())
+    throw torrent::input_error("array.at: the first argument must be a list.");
+
+  const auto& array = args.front().as_list();
+  auto        index = rpc::convert_to_value(args.back());
+
+  if (index < 0 || index >= static_cast<int64_t>(array.size()))
+    throw torrent::input_error("array.at: index out of bounds.");
+
+  return *std::next(array.begin(), index);
+}
+
+torrent::Object
+apply_array_size(const torrent::Object::list_type& args) {
+  if (args.size() != 1 || !args.front().is_list())
+    throw torrent::input_error("array.size: takes a list.");
+
+  return static_cast<int64_t>(args.front().as_list().size());
+}
+
 torrent::Object
 apply_string_pad(const char* name, const torrent::Object::list_type& args, bool pad_start) {
   verify_argument_count(name, args, 2, 3);
@@ -343,6 +398,9 @@ initialize_command_string() {
   CMD2_ANY_LIST("string.join",       [](auto, const auto& args) { return apply_string_join(args); });
   CMD2_ANY_LIST("string.map",        [](auto, const auto& args) { return apply_string_map(args); });
   CMD2_ANY_LIST("string.replace",    [](auto, const auto& args) { return apply_string_replace(args); });
+  CMD2_ANY_LIST("string.shorten",    [](auto, const auto& args) { return apply_string_shorten(args); });
+  CMD2_ANY_LIST("array.at",          [](auto, const auto& args) { return apply_array_at(args); });
+  CMD2_ANY_LIST("array.size",        [](auto, const auto& args) { return apply_array_size(args); });
 
   CMD2_ANY_LIST("string.equals",     [](auto, const auto& args) { return apply_string_predicate("string.equals", args, &text_equals); });
   CMD2_ANY_LIST("string.starts_with", [](auto, const auto& args) { return apply_string_predicate("string.starts_with", args, &text_starts_with); });
@@ -360,6 +418,7 @@ initialize_command_string() {
 
   for (const auto name : {"string.length", "string.substr", "string.split", "string.join", "string.map", "string.replace",
                           "string.equals", "string.starts_with", "string.ends_with", "string.contains", "string.contains_i",
-                          "string.lpad", "string.rpad", "string.strip", "string.lstrip", "string.rstrip"})
+                          "string.lpad", "string.rpad", "string.strip", "string.lstrip", "string.rstrip",
+                          "string.shorten", "array.at", "array.size"})
     rpc::rpc.mark_safe(name);
 }

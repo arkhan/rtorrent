@@ -443,6 +443,10 @@ initialize_command_dynamic() {
   CMD2_ANY_STRING_V("method.rlookup.clear", std::bind(&rpc::object_storage::rlookup_clear, control->object_storage(), std::placeholders::_2));
 
   CMD2_ANY         ("catch", std::bind(&cmd_catch, std::placeholders::_1, std::placeholders::_2));
+  CMD2_ANY         ("do",    [](auto target, const auto& args) { return rpc::call_object(args, target); });
+
+  // Stops reading the current option file, see parse_command_file().
+  CMD2_ANY_P       ("import.return", [](auto, auto) -> torrent::Object { throw torrent::input_error("import.return"); });
 
   CMD2_ANY_STRING  ("enum.log_group",                    [](auto, const auto& str) { return torrent::option_find_string_str(torrent::OPTION_LOG_GROUP, str); });
 

@@ -4,6 +4,7 @@
 #include <chrono>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <functional>
 #include <torrent/exceptions.h>
 #include <torrent/utils/log.h>
@@ -245,6 +246,9 @@ parse_command_file(const std::string& path) {
     }
 
   } catch (torrent::input_error& e) {
+    if (std::string_view(e.what()) == "import.return")
+      return true;
+
     snprintf(buffer, 2048, "Error in option file: %s:%u: %s", path.c_str(), lineNumber, e.what());
 
     throw torrent::input_error(buffer);

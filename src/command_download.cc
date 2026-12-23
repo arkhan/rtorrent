@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <netdb.h>
 #include <unistd.h>
@@ -271,6 +272,270 @@ retrieve_d_custom_map(core::Download* download, bool keys_only, const torrent::O
       result.as_list().push_back(entry.first);
     else
       result.as_map()[entry.first] = entry.second;
+
+  return result;
+}
+
+// The value of a custom field, or an empty string when it is not set.
+std::string
+custom_string(core::Download* download, const std::string& key) {
+  auto& rtorrent = download->bencode()->get_key("rtorrent");
+
+  if (!rtorrent.has_key_map("custom") || !rtorrent.get_key("custom").has_key_string(key))
+    return std::string();
+
+  return rtorrent.get_key("custom").get_key_string(key);
+}
+
+void
+set_custom_string(core::Download* download, const std::string& key, const std::string& value) {
+  download->bencode()->get_key("rtorrent").
+    insert_preserve_copy("custom", torrent::Object::create_map()).first->second.
+    insert_key(key, value);
+}
+
+torrent::Object
+apply_d_custom_set_if_z(core::Download* download, const torrent::Object::list_type& args) {
+  if (args.size() != 2)
+    throw torrent::input_error("d.custom.set_if_z: takes a key and a value.");
+
+  const auto& key = args.front().as_string();
+
+  if (key.empty())
+    throw torrent::input_error("d.custom.set_if_z: empty key.");
+
+  if (custom_string(download, key).empty())
+    set_custom_string(download, key, args.back().as_string());
+
+  return torrent::Object();
+}
+
+torrent::Object
+apply_d_custom_erase(core::Download* download, const torrent::Object::list_type& args) {
+  auto& rtorrent = download->bencode()->get_key("rtorrent");
+
+  for (const auto& arg : args) {
+    if (arg.as_string().empty())
+      throw torrent::input_error("d.custom.erase: empty key.");
+
+    if (rtorrent.has_key_map("custom"))
+      rtorrent.get_key("custom").erase_key(arg.as_string());
+  }
+
+  return torrent::Object();
+}
+
+// Flips between "0" and "1", where an unset or zero field becomes "1".
+torrent::Object
+apply_d_custom_toggle(core::Download* download, const std::string& key) {
+  auto value  = custom_string(download, key);
+  bool result = true;
+
+  if (!value.empty()) {
+    char* junk   = nullptr;
+    auto  number = std::strtol(value.c_str(), &junk, 10);
+
+    while (std::isspace(static_cast<unsigned char>(*junk)))
+      junk++;
+
+    result = *junk == '\0' && number == 0;
+  }
+
+  set_custom_string(download, key, result ? "1" : "0");
+  return static_cast<int64_t>(result);
+}
+
+torrent::Object
+retrieve_d_custom_as_value(core::Download* download, const std::string& key) {
+  auto value = custom_string(download, key);
+
+  if (value.empty())
+    return int64_t(0);
+
+  char* junk   = nullptr;
+  auto  result = ::strtoll(value.c_str(), &junk, 10);
+
+  if (*junk != '\0')
+    throw torrent::input_error("d.custom.as_value(" + key + "): junk at end of '" + value + "'.");
+
+  return static_cast<int64_t>(result);
+}
+
+// The name of the directory that holds the download's data.
+torrent::Object
+retrieve_d_parent_dir(core::Download* download) {
+  auto path = rpc::call_command_string("d.directory", rpc::make_target(download));
+
+  if (download->file_list()->is_multi_file())
+    path = path.substr(0, path.find_last_of('/'));
+
+  return path.substr(path.find_last_of('/') + 1);
+}
+
+// Classifies the tracker message, for use as an index into a list of glyphs.
+torrent::Object
+retrieve_d_message_alert(core::Download* download) {
+  const std::string& message = download->message();
+
+  if (message.empty())
+    return int64_t(0);
+
+  // Matched in order, the first hit wins.
+  static constexpr std::pair<const char*, int64_t> patterns[] = {
+    {"Tried all trackers", 1},
+    {"no data", 2},
+    {"Timeout was reached", 4},
+    {"Timed out", 4},
+    {"Connecting to", 5},
+    {"Could not parse bencoded data", 6},
+    {"Failed sending data", 6},
+    {"Server returned nothing", 6},
+    {"Couldn't connect to server", 6},
+    {"not registered", 7},
+    {"torrent cannot be found", 7},
+    {"nregistered", 7},
+    {"not authorized", 8},
+    {"blocked from", 8},
+    {"denied", 8},
+    {"limit exceeded", 8},
+    {"active torrents are enough", 8},
+    {"tracker is down", 9},
+    {"n't resolve host name", 10},
+  };
+
+  for (const auto& [pattern, alert] : patterns)
+    if (message.find(pattern) != std::string::npos)
+      return alert;
+
+  return int64_t(3);
+}
+
+// Bytes already downloaded plus those still wanted, according to the file
+// priorities.
+int64_t
+selected_size_bytes(core::Download* download) {
+  auto*   file_list = download->file_list();
+  int64_t selected  = file_list->completed_bytes() +
+                      static_cast<int64_t>(download->data()->wanted_chunks()) * file_list->chunk_size();
+
+  return std::min<int64_t>(selected, file_list->size_bytes());
+}
+
+// Zero when nothing is left to download, -1 when the rate is too low to tell.
+int64_t
+eta_seconds(core::Download* download) {
+  if (download->is_done() || download->data()->is_partially_done())
+    return 0;
+
+  uint32_t rate = download->info()->down_rate()->rate();
+
+  if (rate < 512)
+    return -1;
+
+  int64_t remaining = selected_size_bytes(download) - static_cast<int64_t>(download->download()->bytes_done());
+
+  return std::max<int64_t>(remaining, 0) / (rate & ~uint32_t(511));
+}
+
+torrent::Object
+retrieve_d_eta_time(core::Download* download) {
+  auto remaining = eta_seconds(download);
+
+  if (remaining <= 0)
+    return std::string("⋆ ⋆⋆ ");
+
+  auto now = torrent::this_thread::cached_seconds().count();
+
+  return format_time_delta(now + remaining, now);
+}
+
+// The first usable http tracker with seeds or leeches, else the first usable
+// http one, else the first one.
+std::string
+main_tracker_url(core::Download* download) {
+  std::string fallback;
+
+  for (uint32_t i = 0, last = download->tracker_list_size(); i < last; i++) {
+    auto tracker = download->tracker_controller().at(i);
+
+    if (!tracker.is_valid() || !tracker.is_usable() || tracker.type() != torrent::TRACKER_HTTP)
+      continue;
+
+    auto state = tracker.state();
+
+    if (state.scrape_complete() || state.scrape_incomplete())
+      return tracker.url();
+
+    if (fallback.empty())
+      fallback = tracker.url();
+  }
+
+  if (!fallback.empty() || download->tracker_list_size() == 0)
+    return fallback;
+
+  auto first = download->tracker_controller().at(0);
+
+  return first.is_valid() ? first.url() : std::string();
+}
+
+torrent::tracker::TrackerState
+main_tracker_state(core::Download* download) {
+  auto url = main_tracker_url(download);
+
+  for (uint32_t i = 0, last = download->tracker_list_size(); i < last; i++) {
+    auto tracker = download->tracker_controller().at(i);
+
+    if (tracker.is_valid() && tracker.url() == url)
+      return tracker.state();
+  }
+
+  return torrent::tracker::TrackerState();
+}
+
+// The host of an announce url, with common prefixes removed.
+std::string
+tracker_url_domain(std::string url) {
+  auto scheme = url.find("://");
+
+  if (scheme != std::string::npos)
+    url.erase(0, scheme + 3);
+
+  url = url.substr(0, url.find('/'));
+  url = url.substr(0, url.find(':'));
+
+  for (const std::string prefix : {"tracker", "1.", "2.", "001.", ".", "www.", "cfdata."})
+    if (url.compare(0, prefix.size(), prefix) == 0)
+      url.erase(0, prefix.size());
+
+  return url;
+}
+
+std::map<std::string, std::string> tracker_aliases;
+
+torrent::Object
+retrieve_d_tracker_alias(core::Download* download) {
+  auto domain = tracker_url_domain(main_tracker_url(download));
+  auto alias  = tracker_aliases.find(domain);
+
+  return alias != tracker_aliases.end() && !alias->second.empty() ? alias->second : domain;
+}
+
+torrent::Object
+apply_trackers_alias_set_key(const torrent::Object::list_type& args) {
+  if (args.size() != 2)
+    throw torrent::input_error("trackers.alias.set_key: takes a domain and an alias.");
+
+  tracker_aliases[args.front().as_string()] = args.back().as_string();
+
+  return torrent::Object();
+}
+
+torrent::Object
+retrieve_trackers_alias_items() {
+  auto result = torrent::Object::create_list();
+
+  for (const auto& [domain, alias] : tracker_aliases)
+    result.as_list().push_back(domain + "=" + alias);
 
   return result;
 }
@@ -766,6 +1031,28 @@ initialize_command_download() {
   CMD2_DL_LIST  ("d.custom.keys",  std::bind(&retrieve_d_custom_map, std::placeholders::_1, true, std::placeholders::_2));
   CMD2_DL_LIST  ("d.custom.items", std::bind(&retrieve_d_custom_map, std::placeholders::_1, false, std::placeholders::_2));
 
+  CMD2_DL_LIST  ("d.custom.set_if_z", std::bind(&apply_d_custom_set_if_z, std::placeholders::_1, std::placeholders::_2));
+  CMD2_DL_LIST  ("d.custom.erase",    std::bind(&apply_d_custom_erase, std::placeholders::_1, std::placeholders::_2));
+  CMD2_DL_STRING("d.custom.toggle",   std::bind(&apply_d_custom_toggle, std::placeholders::_1, std::placeholders::_2));
+  CMD2_DL_STRING("d.custom.as_value", std::bind(&retrieve_d_custom_as_value, std::placeholders::_1, std::placeholders::_2));
+
+  CMD2_DL       ("d.parent_dir",      [](auto* download, auto) { return retrieve_d_parent_dir(download); });
+  CMD2_DL       ("d.message.alert",   [](auto* download, auto) { return retrieve_d_message_alert(download); });
+  CMD2_DL       ("d.is_done",         [](auto* download, auto) { return static_cast<int64_t>(download->is_done()); });
+
+  CMD2_DL       ("d.selected_size_bytes", [](auto* download, auto) { return selected_size_bytes(download); });
+  CMD2_DL       ("d.eta.seconds",         [](auto* download, auto) { return eta_seconds(download); });
+  CMD2_DL       ("d.eta.time",            [](auto* download, auto) { return retrieve_d_eta_time(download); });
+
+  CMD2_DL       ("d.tracker_domain",            [](auto* download, auto) { return tracker_url_domain(main_tracker_url(download)); });
+  CMD2_DL       ("d.tracker_alias",             [](auto* download, auto) { return retrieve_d_tracker_alias(download); });
+  CMD2_DL       ("d.tracker_scrape.downloaded", [](auto* download, auto) { return static_cast<int64_t>(main_tracker_state(download).scrape_downloaded()); });
+  CMD2_DL       ("d.tracker_scrape.complete",   [](auto* download, auto) { return static_cast<int64_t>(main_tracker_state(download).scrape_complete()); });
+  CMD2_DL       ("d.tracker_scrape.incomplete", [](auto* download, auto) { return static_cast<int64_t>(main_tracker_state(download).scrape_incomplete()); });
+
+  CMD2_ANY_LIST ("trackers.alias.set_key", [](auto, const auto& args) { return apply_trackers_alias_set_key(args); });
+  CMD2_ANY      ("trackers.alias.items",   [](auto, auto) { return retrieve_trackers_alias_items(); });
+
   CMD2_DL_VAR_STRING_PUBLIC("d.custom1", "rtorrent", "custom1");
   CMD2_DL_VAR_STRING_PUBLIC("d.custom2", "rtorrent", "custom2");
   CMD2_DL_VAR_STRING_PUBLIC("d.custom3", "rtorrent", "custom3");
@@ -1010,6 +1297,11 @@ initialize_command_download() {
   rpc::rpc.mark_safe("d.custom3");
   rpc::rpc.mark_safe("d.custom4");
   rpc::rpc.mark_safe("d.custom5");
+
+  for (const auto name : {"d.custom.as_value", "d.parent_dir", "d.message.alert", "d.is_done", "d.selected_size_bytes",
+                          "d.eta.seconds", "d.eta.time", "d.tracker_domain", "d.tracker_alias", "d.tracker_scrape.downloaded",
+                          "d.tracker_scrape.complete", "d.tracker_scrape.incomplete", "trackers.alias.items"})
+    rpc::rpc.mark_safe(name);
   rpc::rpc.mark_safe("d.size_bytes");
   rpc::rpc.mark_safe("d.size_chunks");
   rpc::rpc.mark_safe("d.size_pex");

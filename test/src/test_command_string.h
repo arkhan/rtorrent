@@ -17,6 +17,9 @@ class TestCommandString : public test_fixture {
   CPPUNIT_TEST(test_replace);
   CPPUNIT_TEST(test_invalid_arguments);
   CPPUNIT_TEST(test_config_syntax);
+  CPPUNIT_TEST(test_shorten);
+  CPPUNIT_TEST(test_array);
+  CPPUNIT_TEST(test_format);
 
   CPPUNIT_TEST_SUITE_END();
 
@@ -38,4 +41,7 @@ public:
   void test_replace();
   void test_invalid_arguments();
   void test_config_syntax();
+  void test_shorten();
+  void test_array();
+  void test_format();
 };

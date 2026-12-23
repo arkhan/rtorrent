@@ -10,6 +10,8 @@ class TestCommandDownload : public test_fixture {
   CPPUNIT_TEST(test_directory_validation);
   CPPUNIT_TEST(test_tracker_message_follows_enabled_tracker_results);
   CPPUNIT_TEST(test_tracker_message_reports_failure_with_dht_success);
+  CPPUNIT_TEST(test_custom_extensions);
+  CPPUNIT_TEST(test_extension_queries);
 
   CPPUNIT_TEST_SUITE_END();
 
@@ -23,6 +25,8 @@ public:
   void test_directory_validation();
   void test_tracker_message_follows_enabled_tracker_results();
   void test_tracker_message_reports_failure_with_dht_success();
+  void test_custom_extensions();
+  void test_extension_queries();
 
 private:
   core::DownloadList m_list;

@@ -2,6 +2,7 @@
 
 #include "test/src/test_command_string.h"
 
+#include "command_helpers.h"
 #include "rpc/parse_commands.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestCommandString);
@@ -51,6 +52,49 @@ TestCommandString::setUp() {
 
 void
 TestCommandString::tearDown() {
+}
+
+void
+TestCommandString::test_shorten() {
+  CPPUNIT_ASSERT_EQUAL(std::string("abc"), call_string("string.shorten", {"abc", int64_t(3)}));
+  CPPUNIT_ASSERT_EQUAL(std::string(""), call_string("string.shorten", {"abc", int64_t(0)}));
+  CPPUNIT_ASSERT_EQUAL(std::string("abcd…ij"), call_string("string.shorten", {"abcdefghij", int64_t(7), int64_t(2)}));
+  CPPUNIT_ASSERT_EQUAL(std::string("ab…ij"), call_string("string.shorten", {"abcdefghij", int64_t(5)}));
+  CPPUNIT_ASSERT_EQUAL(std::string("…"), call_string("string.shorten", {"abc", int64_t(1)}));
+  CPPUNIT_ASSERT_EQUAL(std::string("日…語"), call_string("string.shorten", {"日本日本語", "3"}));
+  CPPUNIT_ASSERT_THROW(call_string("string.shorten", {"abc", int64_t(-1)}), torrent::input_error);
+}
+
+void
+TestCommandString::test_array() {
+  CPPUNIT_ASSERT_EQUAL(std::string("b"), parse("array.at={a,b,c},1").as_string());
+  CPPUNIT_ASSERT_EQUAL(std::string("3"), parse("string.join=-,(array.size,(string.split,a.b.c,.))").as_string());
+  CPPUNIT_ASSERT_EQUAL(int64_t(2), call_value("array.size", {args({"a", "b"})}));
+  CPPUNIT_ASSERT_EQUAL(int64_t(0), call_value("array.size", {args({})}));
+  CPPUNIT_ASSERT_THROW(parse("array.at={a},1"), torrent::input_error);
+  CPPUNIT_ASSERT_THROW(parse("array.at={a},-1"), torrent::input_error);
+  CPPUNIT_ASSERT_THROW(call_value("array.size", {"a"}), torrent::input_error);
+}
+
+void
+TestCommandString::test_format() {
+  CPPUNIT_ASSERT_EQUAL(std::string("⋆ ⋆⋆ "), format_time_delta(0, 100));
+  CPPUNIT_ASSERT_EQUAL(std::string("⋅ ⋅⋅ "), format_time_delta(100, 100));
+  CPPUNIT_ASSERT_EQUAL(std::string("  59”"), format_time_delta(1000, 1059));
+  CPPUNIT_ASSERT_EQUAL(std::string("1’ 1”"), format_time_delta(1000, 1061));
+  CPPUNIT_ASSERT_EQUAL(std::string("  12h"), format_time_delta(1000, 1000 + 12 * 3600));
+  CPPUNIT_ASSERT_EQUAL(std::string("2y 1m"), format_time_delta(1, 1 + 2 * 365 * 86400 + 31 * 86400));
+
+  CPPUNIT_ASSERT_EQUAL(std::string("1.5K"), format_human_size(1536, 2));
+  CPPUNIT_ASSERT_EQUAL(std::string(" 15M"), format_human_size(15 << 20, 2));
+  CPPUNIT_ASSERT_EQUAL(std::string("  1.5K"), format_human_size(1536, 0));
+  CPPUNIT_ASSERT_EQUAL(std::string("    "), format_human_size(0, 10));
+
+  CPPUNIT_ASSERT_EQUAL(std::string(" ⋅"), format_magnitude(0));
+  CPPUNIT_ASSERT_EQUAL(std::string("99"), format_magnitude(99));
+  CPPUNIT_ASSERT_EQUAL(std::string("1c"), format_magnitude(100));
+  CPPUNIT_ASSERT_EQUAL(std::string("9M"), format_magnitude(9999999));
+  CPPUNIT_ASSERT_EQUAL(std::string("♯♯"), format_magnitude(10000000));
 }
 
 void
