@@ -7,6 +7,8 @@ class TestColumnLayout : public test_fixture {
   CPPUNIT_TEST(test_colors);
   CPPUNIT_TEST(test_truncate);
   CPPUNIT_TEST(test_key_definitions);
+  CPPUNIT_TEST(test_network_history);
+  CPPUNIT_TEST(test_silent_catch_and_maps);
 
   CPPUNIT_TEST_SUITE_END();
 
@@ -15,4 +17,6 @@ public:
   void test_colors();
   void test_truncate();
   void test_key_definitions();
+  void test_network_history();
+  void test_silent_catch_and_maps();
 };

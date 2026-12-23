@@ -528,6 +528,20 @@ print_object_std(std::string* dest, const torrent::Object* src, int flags) {
 
     return;
 
+  case torrent::Object::TYPE_MAP:
+  {
+    const char* separator = "";
+
+    for (const auto& [key, value] : src->as_map()) {
+      *dest += separator + key + ": \"";
+      print_object_std(dest, &value, flags);
+      *dest += '"';
+      separator = ", ";
+    }
+
+    return;
+  }
+
   case torrent::Object::TYPE_NONE:
     return;
   default:

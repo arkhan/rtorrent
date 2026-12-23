@@ -238,6 +238,11 @@ main(int argc, char** argv) {
        "method.set_key = event.download.finished,  !_timestamp, ((d.timestamp.finished.set_if_z, ((system.time)) ))\n"
        "method.set_key = event.download.hash_done, !_timestamp, {(branch,((d.complete)),((d.timestamp.finished.set_if_z,(system.time))))}\n"
 
+       // When the download last had peers, shown by the 'columns' layout.
+       "method.set_key = event.download.finished,  !last_active, ((d.custom.set, last_active, ((cat,((system.time)))) ))\n"
+       "method.set_key = event.download.resumed,   !last_active, {(branch,((d.peers_connected)),((d.custom.set,last_active,(cat,(system.time)))),((d.custom.set_if_z,last_active,(cat,(system.time)))))}\n"
+       "schedule = update_last_active, 24, 42, ((d.multicall, started, \"branch=((d.peers_connected)),((d.custom.set, last_active, (cat,(system.time))))\"))\n"
+
        "method.insert.c_simple = group.insert_persistent_view,"
        "((view.add,((argument.0)))),((view.persistent,((argument.0)))),((group.insert,((argument.0)),((argument.0))))\n"
 

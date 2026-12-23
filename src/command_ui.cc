@@ -455,8 +455,12 @@ apply_to_xb(const torrent::Object& rawArgs) {
     snprintf(buffer, 48, "%5.1f MB", (double)arg / (int64_t(1) << 20));
   else if (arg < (int64_t(1000) << 30))
     snprintf(buffer, 48, "%5.1f GB", (double)arg / (int64_t(1) << 30));
-  else
+  else if (arg < (int64_t(1000) << 40))
     snprintf(buffer, 48, "%5.1f TB", (double)arg / (int64_t(1) << 40));
+  else if (arg < (int64_t(1000) << 50))
+    snprintf(buffer, 48, "%5.1f PB", (double)arg / (int64_t(1) << 50));
+  else
+    snprintf(buffer, 48, "%5.1f EB", (double)arg / (int64_t(1) << 60));
 
   return std::string(buffer);
 }

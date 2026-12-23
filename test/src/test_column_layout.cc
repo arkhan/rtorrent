@@ -7,6 +7,8 @@
 #include "command_helpers.h"
 #include "display/color_map.h"
 #include "display/column_layout.h"
+#include "display/network_history.h"
+#include "rpc/parse.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestColumnLayout);
 
@@ -68,6 +70,48 @@ TestColumnLayout::test_truncate() {
   CPPUNIT_ASSERT_EQUAL(std::string(), display::truncate_columns("abc", -1));
 
   std::setlocale(LC_CTYPE, previous.c_str());
+}
+
+void
+TestColumnLayout::test_network_history() {
+  display::NetworkHistory history;
+
+  history.sample(1000, 1000, true);
+  CPPUNIT_ASSERT(history.up_line().empty());
+  CPPUNIT_ASSERT_THROW(history.set_depth(-1), torrent::input_error);
+  CPPUNIT_ASSERT_THROW(history.set_depth(display::NetworkHistory::max_depth + 1), torrent::input_error);
+
+  history.set_depth(2);
+  history.sample(0, 0, false);
+  history.sample(2048, 50, false);
+  CPPUNIT_ASSERT_EQUAL(std::string("U ⌈  2.0K⌉⌊  0.0K⌋  █⠀"), history.up_line());
+  // Noise gets no bars.
+  CPPUNIT_ASSERT_EQUAL(std::string("D ⌈  0.0K⌉⌊  0.0K⌋  "), history.down_line());
+
+  // The oldest sample drops out, and equal rates leave blanks when scaling.
+  history.sample(2048, 4000000000u, true);
+  CPPUNIT_ASSERT_EQUAL(std::string("U ⌈  2.0K⌉⌊  2.0K⌋↨   "), history.up_line());
+  CPPUNIT_ASSERT(history.down_line().find("█⠀") != std::string::npos);
+
+  history.set_depth(0);
+  CPPUNIT_ASSERT(history.up_line().empty());
+}
+
+void
+TestColumnLayout::test_silent_catch_and_maps() {
+  auto list = torrent::Object::create_list();
+  list.as_list().push_back(std::string("false="));
+  CPPUNIT_ASSERT(is_silent_catch(list));
+  CPPUNIT_ASSERT(!is_silent_catch(torrent::Object(std::string("false="))));
+  CPPUNIT_ASSERT(!is_silent_catch(torrent::Object::create_list()));
+
+  auto map = torrent::Object::create_map();
+  map.insert_key("a", int64_t(1));
+  map.insert_key("b", std::string("x"));
+
+  std::string result;
+  rpc::print_object_std(&result, &map, 0);
+  CPPUNIT_ASSERT_EQUAL(std::string("a: \"1\", b: \"x\""), result);
 }
 
 void

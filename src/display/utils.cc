@@ -21,6 +21,7 @@
 #include <torrent/runtime/runtime.h>
 #include <torrent/runtime/socket_manager.h>
 
+#include "command_helpers.h"
 #include "control.h"
 #include "globals.h"
 #include "core/download.h"
@@ -99,17 +100,17 @@ print_download_info_full(char* first, char* last, core::Download* d) {
   else
     first = print_buffer(first, last, "          ");
 
-  if (d->is_done())
-    first = print_buffer(first, last, "done %10.1f MB", (double)d->download()->file_list()->size_bytes() / (double)(1 << 20));
-  else
-    first = print_buffer(first, last, "%6.1f / %6.1f MB",
-                         (double)d->download()->bytes_done() / (double)(1 << 20),
-                         (double)d->download()->file_list()->size_bytes() / (double)(1 << 20));
+  auto size = format_human_size(d->download()->file_list()->size_bytes(), 0);
 
-  first = print_buffer(first, last, " Rate: %5.1f / %5.1f KB Uploaded: %7.1f MB",
-                       (double)d->info()->up_rate()->rate() / (1 << 10),
-                       (double)d->info()->down_rate()->rate() / (1 << 10),
-                       (double)d->info()->up_rate()->total() / (1 << 20));
+  if (d->is_done())
+    first = print_buffer(first, last, "  done   %s   ", size.c_str());
+  else
+    first = print_buffer(first, last, "%s / %s   ", format_human_size(d->download()->bytes_done(), 0).c_str(), size.c_str());
+
+  first = print_buffer(first, last, " Rate: %s / %s Uploaded: %s",
+                       format_human_size(d->info()->up_rate()->rate(), 0).c_str(),
+                       format_human_size(d->info()->down_rate()->rate(), 0).c_str(),
+                       format_human_size(d->info()->up_rate()->total(), 0).c_str());
 
   if (d->download()->info()->is_active() && !d->is_done()) {
     first = print_buffer(first, last, " ");
@@ -202,8 +203,8 @@ print_download_info_compact(char* first, char* last, core::Download* d) {
   else
     first = print_buffer(first, last, "        ");
 
-  first = print_buffer(first, last, "| %7.1f MB ", (double)d->download()->bytes_done() / (double)(1 << 20));
-  first = print_buffer(first, last, "| %7.1f MB ", (double)d->download()->file_list()->size_bytes() / (double)(1 << 20));
+  first = print_buffer(first, last, "| %9s  ", format_human_size(d->download()->bytes_done(), 0).c_str());
+  first = print_buffer(first, last, "| %9s  ", format_human_size(d->download()->file_list()->size_bytes(), 0).c_str());
   first = print_buffer(first, last, "|");
 
   if (d->is_done())
@@ -213,9 +214,9 @@ print_download_info_compact(char* first, char* last, core::Download* d) {
   else
     first = print_buffer(first, last, "      ");
 
-  first = print_buffer(first, last, "| %6.1f KB ", (double)d->info()->up_rate()->rate() / (1 << 10));
-  first = print_buffer(first, last, "| %6.1f KB ", (double)d->info()->down_rate()->rate() / (1 << 10));
-  first = print_buffer(first, last, "| %7.1f MB ", (double)d->info()->up_rate()->total() / (1 << 20));
+  first = print_buffer(first, last, "| %8s  ", format_human_size(d->info()->up_rate()->rate(), 0).c_str());
+  first = print_buffer(first, last, "| %8s  ", format_human_size(d->info()->down_rate()->rate(), 0).c_str());
+  first = print_buffer(first, last, "| %9s  ", format_human_size(d->info()->up_rate()->total(), 0).c_str());
   first = print_buffer(first, last, "| ");
 
   if (d->download()->info()->is_active() && !d->is_done()) {

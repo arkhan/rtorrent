@@ -4,6 +4,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <sstream>
 #include <unistd.h>
@@ -47,8 +48,44 @@ const int Manager::create_edited;
 
 void
 Manager::push_log(const char* msg) {
-  m_log_important->lock_and_push_log(msg, strlen(msg), 0);
-  m_log_complete->lock_and_push_log(msg, strlen(msg), 0);
+  push_log_std(msg);
+}
+
+void
+Manager::push_log_std(const std::string& msg) {
+  m_log_important->lock_and_push_log(msg.c_str(), msg.size(), 0);
+  m_log_complete->lock_and_push_log(msg.c_str(), msg.size(), 0);
+
+  std::lock_guard<std::mutex> guard(m_message_log_mutex);
+
+  if (!m_message_log.is_open())
+    return;
+
+  auto    now = std::time(nullptr);
+  std::tm local{};
+  char    timestamp[32]{};
+
+  if (localtime_r(&now, &local) != nullptr)
+    std::strftime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S ", &local);
+
+  m_message_log << timestamp << msg << std::endl;
+}
+
+void
+Manager::set_message_log(const std::string& path) {
+  std::lock_guard<std::mutex> guard(m_message_log_mutex);
+
+  if (m_message_log.is_open())
+    m_message_log.close();
+
+  if (path.empty())
+    return;
+
+  m_message_log.clear();
+  m_message_log.open(path, std::ios::app);
+
+  if (!m_message_log.is_open())
+    throw torrent::input_error("Could not open message log file '" + path + "'.");
 }
 
 Manager::Manager()

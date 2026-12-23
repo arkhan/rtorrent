@@ -1,6 +1,9 @@
 #ifndef RTORRENT_CORE_MANAGER_H
 #define RTORRENT_CORE_MANAGER_H
 
+#include <fstream>
+#include <mutex>
+
 #include <iosfwd>
 #include <memory>
 #include <vector>
@@ -61,7 +64,10 @@ public:
   void                shutdown(bool force);
 
   void                push_log(const char* msg);
-  void                push_log_std(const std::string& msg) { m_log_important->lock_and_push_log(msg.c_str(), msg.size(), 0); m_log_complete->lock_and_push_log(msg.c_str(), msg.size(), 0); }
+  void                push_log_std(const std::string& msg);
+
+  // Also appends the messages to a file, an empty path closes it.
+  void                set_message_log(const std::string& path);
   void                push_log_complete(const std::string& msg) { m_log_complete->lock_and_push_log(msg.c_str(), msg.size(), 0); }
 
   void                handshake_log(const sockaddr* sa, int msg, int err, const torrent::HashString* hash);
@@ -99,6 +105,9 @@ private:
 
   torrent::log_buffer_ptr m_log_important;
   torrent::log_buffer_ptr m_log_complete;
+
+  std::mutex          m_message_log_mutex;
+  std::ofstream       m_message_log;
 
   std::string         m_magnet_path;
 };

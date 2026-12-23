@@ -198,6 +198,8 @@ libsub_root_a_SOURCES = \
 	command_ui.cc \
 	display/column_layout.cc \
 	display/column_layout.h \
+	display/network_history.cc \
+	display/network_history.h \
 	control.cc \
 	control.h \
 	globals.cc \

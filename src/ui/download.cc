@@ -87,7 +87,7 @@ Download::create_menu() {
                      std::bind(&Download::activate_display_focus, this, DISPLAY_TRANSFER_LIST),
                      std::bind(&Download::activate_display_menu, this, DISPLAY_TRANSFER_LIST));
 
-  element->set_entry(0, false);
+  element->set_entry(1, false); // 'Info' is shown first
 
   m_bindings['p'] = std::bind(&ElementMenu::set_entry_trigger, element, 0);
   m_bindings['o'] = std::bind(&ElementMenu::set_entry_trigger, element, 1);
@@ -129,17 +129,17 @@ Download::create_info() {
   element->push_column("State changed:",    te_command("convert.elapsed_time=$d.state_changed="));
 
   element->push_back("");
-  element->push_column("Memory usage:",     te_command("cat=$convert.mb=$pieces.memory.current=,\" MB\""));
-  element->push_column("Max memory usage:", te_command("cat=$convert.mb=$pieces.memory.max=,\" MB\""));
-  element->push_column("Free diskspace:",   te_command("cat=$convert.mb=$d.free_diskspace=,\" MB\""));
-  element->push_column("Safe diskspace:",   te_command("cat=$convert.mb=$pieces.sync.safe_free_diskspace=,\" MB\""));
+  element->push_column("Memory usage:",     te_command("convert.xb=$pieces.memory.current="));
+  element->push_column("Max memory usage:", te_command("convert.xb=$pieces.memory.max="));
+  element->push_column("Free diskspace:",   te_command("convert.xb=$d.free_diskspace="));
+  element->push_column("Safe diskspace:",   te_command("convert.xb=$pieces.sync.safe_free_diskspace="));
 
   element->push_back("");
   element->push_column("Connection type:",  te_command("cat=(d.connection_current),\" \",(if,(d.accepting_seeders),"",\"no_seeders\")"));
   element->push_column("Choke heuristic:",  te_command("cat=(d.up.choke_heuristics),\", \",(d.down.choke_heuristics),\", \",(d.group)"));
   element->push_column("Safe sync:",        te_command("if=$pieces.sync.always_safe=,yes,no"));
-  element->push_column("Send buffer:",      te_command("cat=$convert.kb=$network.send_buffer.size=,\" KB\""));
-  element->push_column("Receive buffer:",   te_command("cat=$convert.kb=$network.receive_buffer.size=,\" KB\""));
+  element->push_column("Send buffer:",      te_command("convert.xb=$network.send_buffer.size="));
+  element->push_column("Receive buffer:",   te_command("convert.xb=$network.receive_buffer.size="));
 
   // TODO: Define a custom command for this and use $argument.0 instead of looking up the name multiple times?
   element->push_column("Throttle:",         te_command("branch=d.throttle_name=,\""
@@ -174,7 +174,7 @@ Download::activate(display::Frame* frame, [[maybe_unused]] bool focus) {
   m_frame->frame(1)->initialize_window(m_windowDownloadStatus.get());
   m_windowDownloadStatus->set_active(true);
 
-  activate_display_menu(DISPLAY_PEER_LIST);
+  activate_display_menu(DISPLAY_INFO);
 }
 
 void

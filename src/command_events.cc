@@ -343,19 +343,88 @@ d_multicall_filtered(const torrent::Object::list_type& args) {
   return resultRaw;
 }
 
+// 'extra' holds the further arguments of 'directory.watch.added', such as the
+// commands a 'load.*' applies to the new download.
 static void
-call_watch_command(const std::string& command, const std::string& path) {
-  rpc::commands.call_catch(command.c_str(), rpc::make_target(), path);
+call_watch_command(const std::string& command, const torrent::Object::list_type& extra, const std::string& path) {
+  if (extra.empty()) {
+    rpc::commands.call_catch(command.c_str(), rpc::make_target(), path);
+    return;
+  }
+
+  auto args = torrent::Object::create_list();
+  args.as_list().push_back(path);
+  args.as_list().insert(args.as_list().end(), extra.begin(), extra.end());
+
+  rpc::commands.call_catch(command.c_str(), rpc::make_target(), args);
+}
+
+// Applies 'action' to the download tied to a removed torrent file.
+static void
+call_watch_removed(const std::string& action, const std::string& path) {
+  core::Download* download = nullptr;
+
+  for (const auto& d : *control->core()->download_list()) {
+    auto tied = rpc::call_command_string("d.tied_to_file", rpc::make_target(d.get()));
+
+    if (!tied.empty() && expand_path(tied) == path) {
+      download = d.get();
+      break;
+    }
+  }
+
+  if (download == nullptr)
+    return;
+
+  auto target = rpc::make_target(download);
+
+  if (action == "d.stop") {
+    if (rpc::call_command_value("d.state", target) != 0)
+      rpc::commands.call_catch("d.try_stop", target);
+
+  } else if (action == "d.close") {
+    if (rpc::call_command_value("d.ignore_commands", target) == 0)
+      rpc::commands.call_catch("d.try_close", target);
+
+  } else {
+    // The tied file is already gone, don't try to delete it.
+    rpc::call_command("d.tied_to_file.set", std::string(), target);
+    rpc::commands.call_catch("d.erase", target);
+  }
+}
+
+torrent::Object
+directory_watch_removed(const torrent::Object::list_type& args) {
+  if (args.size() < 2)
+    throw torrent::input_error("directory.watch.removed: takes a command and directories.");
+
+  auto action = args.front().as_string();
+
+  if (action != "d.stop" && action != "d.close" && action != "d.erase")
+    throw torrent::input_error("directory.watch.removed: only supports d.stop, d.close and d.erase.");
+
+  if (!control->directory_events()->open())
+    throw torrent::input_error("Could not open inotify:" + std::string(std::strerror(errno)));
+
+  for (auto itr = std::next(args.begin()); itr != args.end(); itr++)
+    control->directory_events()->notify_on(expand_path(itr->as_string()),
+                                           torrent::directory_events::flag_on_removed,
+                                           [action](const auto& path) { call_watch_removed(action, path); });
+
+  return torrent::Object();
 }
 
 torrent::Object
 directory_watch(const torrent::Object::list_type& args, int flags) {
-  if (args.size() != 2)
-    throw torrent::input_error("Too few arguments.");
+  bool allows_extra = flags != torrent::directory_events::flag_on_ready;
+
+  if (args.size() < 2 || (!allows_extra && args.size() != 2))
+    throw torrent::input_error("Wrong argument count.");
 
   auto& path = args.front().as_string();
-  auto& command = args.back().as_string();
+  auto& command = std::next(args.begin())->as_string();
   std::string expanded_path = expand_path(path);
+  torrent::Object::list_type extra(std::next(args.begin(), 2), args.end());
 
   if (!control->directory_events()->open())
     throw torrent::input_error("Could not open inotify:" + std::string(std::strerror(errno)));
@@ -363,7 +432,7 @@ directory_watch(const torrent::Object::list_type& args, int flags) {
   torrent::watch_descriptor::slot_string slot =
     flags == torrent::directory_events::flag_on_ready ?
     torrent::watch_descriptor::slot_string([command](const auto& arg) { control->watch_ready_queue()->push(command, arg); }) :
-    torrent::watch_descriptor::slot_string(std::bind(&call_watch_command, command, std::placeholders::_1));
+    torrent::watch_descriptor::slot_string([command, extra](const auto& arg) { call_watch_command(command, extra, arg); });
 
   control->directory_events()->notify_on(expanded_path.c_str(), flags, slot);
   return torrent::Object();
@@ -425,6 +494,7 @@ initialize_command_events() {
   CMD2_ANY_LIST    ("d.multicall",                [](auto, auto& args) { return d_multicall(args); });
   CMD2_ANY_LIST    ("d.multicall.filtered",       [](auto, auto& args) { return d_multicall_filtered(args); });
 
+  CMD2_ANY_LIST    ("directory.watch.removed",    [](auto, auto& args) { return directory_watch_removed(args); });
   CMD2_ANY_LIST    ("directory.watch.added",      [](auto, auto& args) { return directory_watch_added(args); });
   CMD2_ANY_LIST    ("directory.watch.ready",      [](auto, auto& args) { return directory_watch_ready(args); });
 

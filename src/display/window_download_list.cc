@@ -8,6 +8,7 @@
 
 #include "display/color_map.h"
 #include "display/column_layout.h"
+#include "display/network_history.h"
 
 #include "control.h"
 #include "globals.h"
@@ -70,8 +71,9 @@ WindowDownloadList::page_size(const std::string layout_name) {
   } else if (layout_name == "compact") {
     layout_height = 1;
   } else if (layout_name == "columns") {
-    // View title, column header and the two lines about the focused download.
-    return std::max<int>(m_canvas->height() - 4, 1);
+    // View title, column header, the two lines about the focused download and
+    // the network history when enabled.
+    return std::max<int>(m_canvas->height() - 4 - (network_history().depth() != 0 ? 2 : 0), 1);
   } else {
     return 0;
   }
@@ -330,6 +332,17 @@ WindowDownloadList::redraw_columns() {
       m_canvas->set_attr(0, pos, 1, RCOLOR_FOCUS);
   }
 
+  int info_pos = height - 2;
+
+  // The graphs take the bottom lines, when the terminal has room for them.
+  if (const auto& history = network_history(); history.depth() != 0 && height >= 7) {
+    m_canvas->print(0, height - 2, "%s", truncate_columns(history.up_line(), width).c_str());
+    m_canvas->set_attr(0, height - 2, -1, RCOLOR_SEEDING);
+    m_canvas->print(0, height - 1, "%s", truncate_columns(history.down_line(), width).c_str());
+    m_canvas->set_attr(0, height - 1, -1, RCOLOR_LEECHING);
+    info_pos -= 2;
+  }
+
   if (m_view->focus() == m_view->end_visible())
     return;
 
@@ -337,12 +350,12 @@ WindowDownloadList::redraw_columns() {
   char*       last = buffer.data() + width - 2;
 
   print_download_info_full(buffer.data(), last, m_view->focus()->get());
-  m_canvas->print(2, height - 2, "%s", buffer.data());
-  m_canvas->set_attr(0, height - 2, -1, RCOLOR_LABEL);
+  m_canvas->print(2, info_pos, "%s", buffer.data());
+  m_canvas->set_attr(0, info_pos, -1, RCOLOR_LABEL);
 
   print_download_status(buffer.data(), last, m_view->focus()->get());
-  m_canvas->print(2, height - 1, "%s", buffer.data());
-  m_canvas->set_attr(0, height - 1, -1, RCOLOR_LABEL);
+  m_canvas->print(2, info_pos + 1, "%s", buffer.data());
+  m_canvas->set_attr(0, info_pos + 1, -1, RCOLOR_LABEL);
 }
 
 } // namespace display

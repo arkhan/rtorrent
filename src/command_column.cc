@@ -5,12 +5,15 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <torrent/rate.h>
+#include <torrent/torrent.h>
 #include <torrent/utils/log.h>
 
 #include "core/download.h"
 #include "core/manager.h"
 #include "core/view.h"
 #include "display/column_layout.h"
+#include "display/network_history.h"
 #include "rpc/parse.h"
 #include "ui/download_list.h"
 #include "ui/element_download_list.h"
@@ -195,6 +198,11 @@ apply_bind_key(const torrent::Object::list_type& args) {
 
 }
 
+bool
+history_auto_scale() {
+  return rpc::call_command_value("network.history.auto_scale") != 0;
+}
+
 // A single character, '^x' for control keys, or a four digit octal key code.
 int
 parse_key_definition(const std::string& definition) {
@@ -212,6 +220,13 @@ parse_key_definition(const std::string& definition) {
 
 void
 initialize_command_column() {
+  CMD2_ANY        ("network.history.depth",      [](auto, auto) { return display::network_history().depth(); });
+  CMD2_ANY_VALUE_V("network.history.depth.set",  [](auto, auto& value) { display::network_history().set_depth(value); });
+  CMD2_ANY_V      ("network.history.refresh",    [](auto, auto) { display::network_history().refresh(history_auto_scale()); });
+  CMD2_ANY_V      ("network.history.sample",     [](auto, auto) {
+      display::network_history().sample(torrent::up_rate()->rate(), torrent::down_rate()->rate(), history_auto_scale());
+    });
+  CMD2_VAR_BOOL   ("network.history.auto_scale", 1);
   CMD2_ANY_LIST   ("ui.column.hide",             [](auto, const auto& args) { return apply_column_visibility(args, true); });
   CMD2_ANY_LIST   ("ui.column.show",             [](auto, const auto& args) { return apply_column_visibility(args, false); });
   CMD2_ANY_LIST   ("ui.column.is_hidden",        [](auto, const auto& args) { return apply_column_is_hidden(args); });

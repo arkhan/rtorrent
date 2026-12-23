@@ -129,8 +129,15 @@ log_vmmap_dump(const std::string& str) {
   return torrent::Object();
 }
 
+torrent::Object
+apply_log_messages(const std::string& path) {
+  control->core()->set_message_log(path.empty() ? path : expand_path(path));
+  return torrent::Object();
+}
+
 void
 initialize_command_logging() {
+  CMD2_ANY_STRING  ("log.messages",             [](auto, const auto& path) { return apply_log_messages(path); });
   CMD2_ANY_LIST    ("log.open_file",          std::bind(&apply_log_open, 0, std::placeholders::_2));
   CMD2_ANY_LIST    ("log.open_file.flush",    std::bind(&apply_log_open, log_flag_flush, std::placeholders::_2));
   CMD2_ANY_LIST    ("log.open_gz_file",       std::bind(&apply_log_open, log_flag_use_gz, std::placeholders::_2));

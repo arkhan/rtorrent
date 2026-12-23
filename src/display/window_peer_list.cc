@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include "command_helpers.h"
+
 #include "display/window_peer_list.h"
 
 #include <stdexcept>
@@ -73,9 +75,9 @@ WindowPeerList::redraw() {
                     ip_address.c_str());
     x += 27;
 
-    m_canvas->print(x, y, "%.1f", (double)p->up_rate()->rate() / 1024); x += 7;
-    m_canvas->print(x, y, "%.1f", (double)p->down_rate()->rate() / 1024); x += 7;
-    m_canvas->print(x, y, "%.1f", (double)p->peer_rate()->rate() / 1024); x += 7;
+    m_canvas->print(x, y, "%s", format_human_size(p->up_rate()->rate(), 0).c_str()); x += 7;
+    m_canvas->print(x, y, "%s", format_human_size(p->down_rate()->rate(), 0).c_str()); x += 7;
+    m_canvas->print(x, y, "%s", format_human_size(p->peer_rate()->rate(), 0).c_str()); x += 7;
 
     char remoteChoked;
     char peerType;

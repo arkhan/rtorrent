@@ -12,6 +12,7 @@
 
 void initialize_commands();
 int  parse_key_definition(const std::string& definition);
+bool is_silent_catch(const torrent::Object& args);
 
 // Fixed width formatting shared by the 'convert.*' and 'd.eta.*' commands.
 std::string format_time_delta(int64_t timestamp, int64_t base);

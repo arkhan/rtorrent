@@ -389,12 +389,21 @@ system_method_list_keys(const torrent::Object::string_type& args) {
   return rawResult;
 }
 
+// 'catch={false=, ...}' swallows errors without logging them.
+bool
+is_silent_catch(const torrent::Object& args) {
+  return args.is_list() && !args.as_list().empty() && args.as_list().front().is_string() &&
+         args.as_list().front().as_string() == "false=";
+}
+
 torrent::Object
 cmd_catch(rpc::target_type target, const torrent::Object& args) {
   try {
     return rpc::call_object(args, target);
   } catch (torrent::input_error& e) {
-    lt_log_print(torrent::LOG_ERRORS, "Caught exception: '%s'.", e.what());
+    if (!is_silent_catch(args))
+      lt_log_print(torrent::LOG_ERRORS, "Caught exception: '%s'.", e.what());
+
     return torrent::Object();
   }
 }
