@@ -212,6 +212,8 @@ main(int argc, char** argv) {
        "method.insert = event.download.paused,multi|rlookup|static\n"
 
        "method.insert = event.download.finished,multi|rlookup|static\n"
+       "method.insert = event.download.partially_done,multi|rlookup|static\n"
+       "method.insert = event.download.partially_restarted,multi|rlookup|static\n"
        "method.insert = event.download.hash_done,multi|rlookup|static\n"
        "method.insert = event.download.hash_failed,multi|rlookup|static\n"
        "method.insert = event.download.hash_final_failed,multi|rlookup|static\n"

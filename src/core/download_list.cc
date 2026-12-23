@@ -249,6 +249,10 @@ DownloadList::insert(Download* download) {
 
     (*itr)->data()->slot_initial_hash()        = std::bind(&DownloadList::hash_done, this, download);
     (*itr)->data()->slot_download_done()       = std::bind(&DownloadList::received_finished, this, download);
+    // The wanted files are done, or files were enabled again. 'd.complete' and
+    // 'event.download.finished' stay tied to having every chunk.
+    (*itr)->data()->slot_partially_done()      = [download] { DL_TRIGGER_EVENT(download, "event.download.partially_done"); };
+    (*itr)->data()->slot_partially_restarted() = [download] { DL_TRIGGER_EVENT(download, "event.download.partially_restarted"); };
 
     // This needs to be separated into two different calls to ensure
     // the download remains in the view.
