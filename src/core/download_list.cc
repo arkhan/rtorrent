@@ -46,6 +46,17 @@ namespace core {
 // Set while resume() reports a failed start to the 'active' removal hooks.
 static bool resume_failure_reporting = false;
 
+// The heuristics belong to the download's choke group. Only the default group
+// follows the state of its downloads, others keep what 'choke_group.*' set.
+static void
+set_choke_heuristics(Download* download, const torrent::Object& up, const torrent::Object& down) {
+  if (rpc::call_command_value("d.group", rpc::make_target(download)) != 0)
+    return;
+
+  rpc::call_command("d.up.choke_heuristics.set",   up, rpc::make_target(download));
+  rpc::call_command("d.down.choke_heuristics.set", down, rpc::make_target(download));
+}
+
 inline void
 DownloadList::check_contains([[maybe_unused]] Download* d) {
 #ifdef USE_EXTRA_DEBUG
@@ -590,8 +601,7 @@ DownloadList::resume(Download* download, int flags) {
       if (choke_down.is_string_empty())   choke_down   = rpc::call_command("protocol.choke_heuristics.down.seed", torrent::Object(), rpc::make_target(download));
 
       rpc::call_command("d.connection_current.set",    conn_current, rpc::make_target(download));
-      rpc::call_command("d.up.choke_heuristics.set",   choke_up, rpc::make_target(download));
-      rpc::call_command("d.down.choke_heuristics.set", choke_down, rpc::make_target(download));
+      set_choke_heuristics(download, choke_up, choke_down);
 
     } else {
       torrent::Object conn_current = rpc::call_command("d.connection_leech", torrent::Object(), rpc::make_target(download));
@@ -603,8 +613,7 @@ DownloadList::resume(Download* download, int flags) {
       if (choke_down.is_string_empty())   choke_down   = rpc::call_command("protocol.choke_heuristics.down.leech", torrent::Object(), rpc::make_target(download));
 
       rpc::call_command("d.connection_current.set",    conn_current, rpc::make_target(download));
-      rpc::call_command("d.up.choke_heuristics.set",   choke_up, rpc::make_target(download));
-      rpc::call_command("d.down.choke_heuristics.set", choke_down, rpc::make_target(download));
+      set_choke_heuristics(download, choke_up, choke_down);
 
       // For the moment, clear the resume data so we force hash-check
       // on non-complete downloads after a crash. This shouldn't be
@@ -939,8 +948,7 @@ DownloadList::confirm_finished(Download* download) {
     conn_current = "seed";
 
   rpc::call_command("d.connection_current.set",    conn_current, rpc::make_target(download));
-  rpc::call_command("d.up.choke_heuristics.set",   choke_up, rpc::make_target(download));
-  rpc::call_command("d.down.choke_heuristics.set", choke_down, rpc::make_target(download));
+  set_choke_heuristics(download, choke_up, choke_down);
 
   download->set_priority(download->priority());
 

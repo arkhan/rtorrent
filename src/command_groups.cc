@@ -1,8 +1,9 @@
 #include "config.h"
 
 #include <limits>
-#include <memory>
 
+#include <torrent/torrent.h>
+#include <torrent/download/download.h>
 #include <torrent/download/resource_manager.h>
 #include <torrent/download/choke_group.h>
 #include <torrent/download/choke_queue.h>
@@ -20,12 +21,6 @@
 // For cg_d_group.
 #include "core/download.h"
 
-// A hack to allow testing of the new choke_group API without the
-// working parts present.
-#define USE_CHOKE_GROUP 0
-
-#if USE_CHOKE_GROUP
-
 int64_t
 cg_get_index(const torrent::Object& raw_args) {
   const torrent::Object& arg = (raw_args.is_list() && !raw_args.as_list().empty()) ? raw_args.as_list().front() : raw_args;
@@ -40,10 +35,15 @@ cg_get_index(const torrent::Object& raw_args) {
     index = arg.as_value();
   }
 
-  if (index < 0)
-    index = (int64_t)torrent::resource_manager()->group_size() + index;
+  int64_t size = torrent::resource_manager()->group_size();
 
-  return std::min<uint64_t>(index, torrent::resource_manager()->group_size());
+  if (index < 0)
+    index += size;
+
+  if (index < 0 || index >= size)
+    throw torrent::input_error("Choke group not found.");
+
+  return index;
 }
 
 torrent::choke_group*
@@ -53,29 +53,30 @@ cg_get_group(const torrent::Object& raw_args) {
 
 int64_t
 cg_d_group(core::Download* download) {
-  return torrent::resource_manager()->entry_at(download->main()).group();
+  return torrent::resource_manager()->entry_at(download->download()->main()).group();
 }
 
 const std::string&
 cg_d_group_name(core::Download* download) {
-  return torrent::resource_manager()->group_at(torrent::resource_manager()->entry_at(download->main()).group())->name();
+  return torrent::resource_manager()->group_at(cg_d_group(download))->name();
 }
 
 void
 cg_d_group_set(core::Download* download, const torrent::Object& arg) {
-  torrent::resource_manager()->set_group(torrent::resource_manager()->find_throw(download->main()), cg_get_index(arg));
+  auto* manager = torrent::resource_manager();
+  auto  index   = cg_get_index(arg);
+
+  manager->set_group(manager->find_throw(download->download()->main()), index);
 }
 
 torrent::Object
 apply_cg_list() {
-  torrent::Object::list_type result;
+  auto result = torrent::Object::create_list();
 
-  for (torrent::ResourceManager::group_iterator
-         itr = torrent::resource_manager()->group_begin(),
-         last = torrent::resource_manager()->group_end(); itr != last; itr++)
-    result.push_back((*itr)->name());
+  for (auto itr = torrent::resource_manager()->group_begin(), last = torrent::resource_manager()->group_end(); itr != last; itr++)
+    result.as_list().push_back((*itr)->name());
 
-  return torrent::Object::from_list(result);
+  return result;
 }
 
 torrent::Object
@@ -92,135 +93,17 @@ apply_cg_insert(const std::string& arg) {
 
 torrent::Object
 apply_cg_all_update_balance(bool is_up) {
-  LT_LOG_SUBSYSTEM("apply update balance: resource_manager is_up:%i", (int)is_up);
-
-  for (torrent::ResourceManager::group_iterator
-         itr = torrent::resource_manager()->group_begin(),
-         last = torrent::resource_manager()->group_end(); itr != last; itr++) {
-    if (is_up)
-      itr->up_queue()->balance();
-    else
-      itr->down_queue()->balance();
-  }
-
-  return torrent::Object();
-}
-
-//
-// The hacked version:
-//
-#else
-
-std::vector<std::unique_ptr<torrent::choke_group>> cg_list_hack;
-
-int64_t
-cg_get_index(const torrent::Object& raw_args) {
-  const torrent::Object& arg = (raw_args.is_list() && !raw_args.as_list().empty()) ? raw_args.as_list().front() : raw_args;
-
-  int64_t index = 0;
-
-  if (arg.is_string()) {
-    if (!rpc::parse_whole_value_nothrow(arg.as_string().c_str(), &index)) {
-      auto itr = std::find_if(cg_list_hack.begin(), cg_list_hack.end(), [&arg](const auto& cg) { return arg.as_string() == cg->name(); });
-
-      if (itr == cg_list_hack.end())
-        throw torrent::input_error("Choke group not found.");
-
-      return std::distance(cg_list_hack.begin(), itr);
-    }
-
-  } else {
-    index = arg.as_value();
-  }
-
-  if (index < 0)
-    index = (int64_t)cg_list_hack.size() + index;
-
-  if ((size_t)index >= cg_list_hack.size())
-    throw torrent::input_error("Choke group not found.");
-
-  return index;
-}
-
-torrent::choke_group*
-cg_get_group(const torrent::Object& raw_args) {
-  int64_t index = cg_get_index(raw_args);
-
-  if ((size_t)index >= cg_list_hack.size())
-    throw torrent::input_error("Choke group not found.");
-
-  return cg_list_hack.at(index).get();
-}
-
-int64_t cg_d_group(core::Download* download) { return download->group(); }
-const std::string& cg_d_group_name(core::Download* download) {
-  return cg_list_hack.at(download->group())->name();
-}
-void    cg_d_group_set(core::Download* download, const torrent::Object& arg) { download->set_group(cg_get_index(arg)); }
-
-torrent::Object
-apply_cg_list() {
-  torrent::Object::list_type result;
-
-  for (const auto& itr : cg_list_hack)
-    result.push_back(itr->name());
-
-  return torrent::Object::from_list(result);
-}
-
-int
-cg_get_can_unchoke(torrent::choke_queue* cq) {
-  return cq->max_unchoked_signed() - (int)cq->size_unchoked();
-}
-
-torrent::Object
-apply_cg_insert(const std::string& arg) {
-  int64_t dummy;
-
-  if (rpc::parse_whole_value_nothrow(arg.c_str(), &dummy))
-    throw torrent::input_error("Cannot use a value string as choke group name.");
-
-  if (arg.empty() || std::any_of(cg_list_hack.begin(), cg_list_hack.end(), [&arg](const auto& cg) { return arg == cg->name(); }))
-    throw torrent::input_error("Duplicate name for choke group.");
-
-  cg_list_hack.push_back(std::make_unique<torrent::choke_group>());
-  cg_list_hack.back()->set_name(arg);
-
-  cg_list_hack.back()->up_queue()->set_heuristics(torrent::HEURISTICS_UPLOAD_LEECH);
-  cg_list_hack.back()->down_queue()->set_heuristics(torrent::HEURISTICS_DOWNLOAD_LEECH);
-
-  return torrent::Object();
-}
-
-torrent::Object
-apply_cg_index_of(const std::string& arg) {
-  auto itr = std::find_if(cg_list_hack.begin(), cg_list_hack.end(), [&arg](const auto& cg) { return arg == cg->name(); });
-
-  if (itr == cg_list_hack.end())
-    throw torrent::input_error("Choke group not found.");
-
-  return std::distance(cg_list_hack.begin(), itr);
-}
-
-torrent::Object
-apply_cg_all_update_balance(bool is_up) {
   lt_log_print(torrent::LOG_TORRENT_DEBUG, "choke_queue : applying update balance : is_up:%i", (int)is_up);
 
-  for (const auto& itr : cg_list_hack) {
+  for (auto itr = torrent::resource_manager()->group_begin(), last = torrent::resource_manager()->group_end(); itr != last; itr++) {
     if (is_up)
-      itr->up_queue()->balance();
+      (*itr)->up_queue()->balance();
     else
-      itr->down_queue()->balance();
+      (*itr)->down_queue()->balance();
   }
 
   return torrent::Object();
 }
-
-//
-// End of choke group hack.
-//
-#endif
-
 
 torrent::Object
 apply_cg_max_set(const torrent::Object::list_type& args, bool is_up) {
@@ -343,15 +226,8 @@ initialize_command_groups() {
   CMD_ANY         ("choke_group.list",                std::bind(&apply_cg_list));
   CMD_ANY_STRING  ("choke_group.insert",              std::bind(&apply_cg_insert, std::placeholders::_2));
 
-#if USE_CHOKE_GROUP
-  CMD_ANY         ("choke_group.size",                std::bind(&torrent::ResourceManager::group_size, torrent::resource_manager()));
-  CMD_ANY_STRING  ("choke_group.index_of",            std::bind(&torrent::ResourceManager::group_index_of, torrent::resource_manager(), std::placeholders::_2));
-#else
-  apply_cg_insert("default");
-
-  CMD_ANY         ("choke_group.size",                [](auto, auto) { return (int64_t)cg_list_hack.size(); });
-  CMD_ANY_STRING  ("choke_group.index_of",            std::bind(&apply_cg_index_of, std::placeholders::_2));
-#endif
+  CMD_ANY         ("choke_group.size",                [](auto, auto) { return (int64_t)torrent::resource_manager()->group_size(); });
+  CMD_ANY_STRING  ("choke_group.index_of",            [](auto, const auto& name) { return (int64_t)torrent::resource_manager()->group_index_of(name); });
 
   // Commands specific for a group. Supports as the first argument the
   // name, the index or a negative index.

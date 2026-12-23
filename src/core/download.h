@@ -97,10 +97,6 @@ public:
 
   float               distributed_copies() const;
 
-  // HACK: Choke group setting.
-  unsigned int        group() const { return m_group; }
-  void                set_group(unsigned int g) { m_group = g; }
-
 private:
   Download(const Download&);
   void operator () (const Download&);
@@ -117,7 +113,6 @@ private:
   bool                m_erasing{};
   std::string         m_message;
   uint32_t            m_resumeFlags{default_resume_flags};
-  unsigned int        m_group{};
 };
 
 inline std::weak_ptr<void>
