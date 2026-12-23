@@ -156,7 +156,7 @@ ElementDownloadList::page_size() {
   int rpc_page_size = rpc::call_command_value("ui.focus.page_size");
   if (rpc_page_size > 0)
     return rpc_page_size;
-  int auto_page_size = m_window->page_size() - 1;
+  int auto_page_size = m_window != nullptr ? m_window->page_size() - 1 : 0;
   if (auto_page_size > 0)
     return auto_page_size;
   return 50;

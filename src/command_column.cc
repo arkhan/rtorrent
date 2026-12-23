@@ -172,6 +172,39 @@ apply_find_next() {
   return torrent::Object();
 }
 
+std::string
+ui_current_view_name() {
+  auto list = control->ui() != nullptr ? control->ui()->download_list() : nullptr;
+
+  return list != nullptr ? list->current_view()->name() : std::string();
+}
+
+torrent::Object
+apply_view_collapsed_toggle(const std::string& name) {
+  auto view = name.empty() ? ui_current_view_name() : name;
+
+  if (view.empty())
+    throw torrent::input_error("view.collapsed.toggle: no view name given.");
+
+  auto& views = display::collapsed_views();
+
+  if (views.erase(view) != 0)
+    return int64_t(0);
+
+  views.insert(view);
+  return int64_t(1);
+}
+
+torrent::Object
+apply_focus(void (ui::ElementDownloadList::*move)()) {
+  auto list = control->ui() != nullptr ? control->ui()->download_list() : nullptr;
+
+  if (list != nullptr && !list->current_view()->empty_visible())
+    (list->element_download_list()->*move)();
+
+  return torrent::Object();
+}
+
 torrent::Object
 apply_bind_key(const torrent::Object::list_type& args) {
   if (args.size() != 3)
@@ -187,7 +220,12 @@ apply_bind_key(const torrent::Object::list_type& args) {
 
   int key = parse_key_definition(key_name);
 
-  ui::ElementDownloadList::custom_bindings()[key] = commands;
+  auto& bindings = ui::ElementDownloadList::custom_bindings();
+
+  if (bindings.count(key) != 0 && rpc::call_command_value("ui.bind_key.verbose") != 0)
+    control->core()->push_log_std("Replaced key binding for " + key_name + " with " + commands.substr(0, 30));
+
+  bindings[key] = commands;
 
   // The user interface does not exist yet while the config files are read.
   if (auto list = control->ui() != nullptr ? control->ui()->download_list() : nullptr; list != nullptr)
@@ -240,10 +278,34 @@ initialize_command_column() {
   CMD2_ANY        ("ui.find.next",               [](auto, auto) { return apply_find_next(); });
 
   CMD2_ANY_LIST   ("ui.bind_key",                [](auto, const auto& args) { return apply_bind_key(args); });
+  CMD2_VAR_VALUE  ("ui.bind_key.verbose", 1);
+
+  CMD2_ANY_STRING ("view.collapsed.toggle",      [](auto, const auto& name) { return apply_view_collapsed_toggle(name); });
+  CMD2_ANY        ("ui.canvas_color",            [](auto, auto) { return display::canvas_color(); });
+  CMD2_ANY_STRING ("ui.canvas_color.set",        [](auto, const auto& color) { display::canvas_color() = color; return torrent::Object(); });
+
+  CMD2_ANY        ("ui.focus.home",              [](auto, auto) { return apply_focus(&ui::ElementDownloadList::receive_home); });
+  CMD2_ANY        ("ui.focus.end",               [](auto, auto) { return apply_focus(&ui::ElementDownloadList::receive_end); });
+  CMD2_ANY        ("ui.focus.pgup",              [](auto, auto) { return apply_focus(&ui::ElementDownloadList::receive_pageprev); });
+  CMD2_ANY        ("ui.focus.pgdn",              [](auto, auto) { return apply_focus(&ui::ElementDownloadList::receive_pagenext); });
+
+  CMD2_ANY        ("system.colors.max",          [](auto, auto) { return int64_t(terminal_colors()); });
+  CMD2_ANY        ("system.colors.enabled",      [](auto, auto) { return int64_t(terminal_colors() > 0); });
+  CMD2_ANY        ("system.colors.rgb",          [](auto, auto) { return int64_t(terminal_can_change_color()); });
+
+  // Names used by rtorrent-ps-ch configurations.
+  CMD2_REDIRECT   ("string.len",        "string.length");
+  CMD2_REDIRECT   ("string.startswith", "string.starts_with");
+  CMD2_REDIRECT   ("string.endswith",   "string.ends_with");
+  CMD2_REDIRECT   ("tied.start",        "start_tied");
+  CMD2_REDIRECT   ("untied.stop",       "stop_untied");
+  CMD2_REDIRECT   ("untied.close",      "close_untied");
+  CMD2_REDIRECT   ("untied.remove",     "remove_untied");
 
   rpc::parse_command_multiple(rpc::make_target(), default_columns, default_columns + std::strlen(default_columns));
 
   // Defaults the user can rebind.
+  ui::ElementDownloadList::custom_bindings()['*']  = "view.collapsed.toggle=";
   ui::ElementDownloadList::custom_bindings()['/']  = "ui.column.sacrificed.toggle=";
   ui::ElementDownloadList::custom_bindings()[0413] = "ui.find.next="; // F3
 }

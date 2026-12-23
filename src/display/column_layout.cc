@@ -179,4 +179,16 @@ hidden_columns() {
   return columns;
 }
 
+std::set<std::string>&
+collapsed_views() {
+  static std::set<std::string> views;
+  return views;
+}
+
+std::string&
+canvas_color() {
+  static std::string color;
+  return color;
+}
+
 }

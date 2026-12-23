@@ -200,6 +200,7 @@ libsub_root_a_SOURCES = \
 	display/column_layout.h \
 	display/network_history.cc \
 	display/network_history.h \
+	display/terminal_colors.cc \
 	control.cc \
 	control.h \
 	globals.cc \

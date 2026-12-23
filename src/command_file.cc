@@ -77,6 +77,12 @@ initialize_command_file() {
 
   CMD2_FILE("f.is_create_queued",       std::bind(&torrent::File::is_create_queued, std::placeholders::_1));
   CMD2_FILE("f.is_resize_queued",       std::bind(&torrent::File::is_resize_queued, std::placeholders::_1));
+  CMD2_FILE("f.is_fallocatable",        std::bind(&torrent::File::has_flags, std::placeholders::_1, torrent::File::flag_fallocate));
+  CMD2_FILE("f.is_fallocatable_file",   [](torrent::File* file, auto) {
+      return int64_t(file->is_resize_queued() && file->has_flags(torrent::File::flag_fallocate));
+    });
+  CMD2_FILE_VALUE_V("f.set_fallocate",       std::bind(&torrent::File::set_flags,   std::placeholders::_1, torrent::File::flag_fallocate));
+  CMD2_FILE_VALUE_V("f.unset_fallocate",     std::bind(&torrent::File::unset_flags, std::placeholders::_1, torrent::File::flag_fallocate));
 
   CMD2_FILE_VALUE_V("f.set_create_queued",   std::bind(&torrent::File::set_flags,   std::placeholders::_1, torrent::File::flag_create_queued));
   CMD2_FILE_VALUE_V("f.set_resize_queued",   std::bind(&torrent::File::set_flags,   std::placeholders::_1, torrent::File::flag_resize_queued));
@@ -151,6 +157,8 @@ initialize_command_file() {
   rpc::rpc.mark_safe("f.is_open");
   rpc::rpc.mark_safe("f.is_create_queued");
   rpc::rpc.mark_safe("f.is_resize_queued");
+  rpc::rpc.mark_safe("f.is_fallocatable");
+  rpc::rpc.mark_safe("f.is_fallocatable_file");
   rpc::rpc.mark_safe("f.prioritize_first");
   rpc::rpc.mark_safe("f.prioritize_first.enable");
   rpc::rpc.mark_safe("f.prioritize_first.disable");

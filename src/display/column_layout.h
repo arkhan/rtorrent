@@ -1,6 +1,7 @@
 #ifndef RTORRENT_DISPLAY_COLUMN_LAYOUT_H
 #define RTORRENT_DISPLAY_COLUMN_LAYOUT_H
 
+#include <cstdint>
 #include <set>
 #include <string>
 #include <utility>
@@ -44,6 +45,12 @@ std::string    truncate_columns(const std::string& text, int columns);
 
 // Column indexes hidden with 'ui.column.hide'.
 std::set<int>& hidden_columns();
+
+// Views drawn with the 'columns' layout, toggled with 'view.collapsed.toggle'.
+std::set<std::string>& collapsed_views();
+
+// The color spec of the cell being drawn, 'ui.canvas_color'.
+std::string&   canvas_color();
 
 }
 

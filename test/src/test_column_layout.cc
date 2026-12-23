@@ -3,6 +3,7 @@
 #include "test/src/test_column_layout.h"
 
 #include <clocale>
+#include <cstdlib>
 
 #include "command_helpers.h"
 #include "display/color_map.h"
@@ -70,6 +71,21 @@ TestColumnLayout::test_truncate() {
   CPPUNIT_ASSERT_EQUAL(std::string(), display::truncate_columns("abc", -1));
 
   std::setlocale(LC_CTYPE, previous.c_str());
+}
+
+void
+TestColumnLayout::test_terminal_colors() {
+  const char* term = std::getenv("TERM");
+  std::string previous = term != nullptr ? term : "";
+
+  // The first lookup loads the terminfo entry for the whole process.
+  setenv("TERM", "xterm-256color", 1);
+  CPPUNIT_ASSERT_EQUAL(256, terminal_colors());
+
+  if (term != nullptr)
+    setenv("TERM", previous.c_str(), 1);
+  else
+    unsetenv("TERM");
 }
 
 void

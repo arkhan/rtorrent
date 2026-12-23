@@ -29,7 +29,7 @@ TestCommandSystem::test_extensions() {
 
   CPPUNIT_ASSERT_EQUAL(int64_t(1), parse("system.has=system.has").as_value());
   CPPUNIT_ASSERT_EQUAL(int64_t(1), parse("system.has=system.random=").as_value());
-  CPPUNIT_ASSERT_EQUAL(int64_t(0), parse("system.has=rtorrent-ps").as_value());
+  CPPUNIT_ASSERT_EQUAL(int64_t(0), parse("system.has=no-such-capability").as_value());
   CPPUNIT_ASSERT(parse("system.client_version.as_value=").as_value() > 0);
 
   CPPUNIT_ASSERT_EQUAL(int64_t(0), parse("system.random=1").as_value());

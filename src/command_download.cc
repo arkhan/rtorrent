@@ -7,6 +7,7 @@
 #include <netdb.h>
 #include <unistd.h>
 #include <fnmatch.h>
+#include <sys/stat.h>
 #include <torrent/rate.h>
 #include <torrent/throttle.h>
 #include <torrent/tracker/tracker.h>
@@ -359,6 +360,33 @@ retrieve_d_custom_as_value(core::Download* download, const std::string& key) {
     throw torrent::input_error("d.custom.as_value(" + key + "): junk at end of '" + value + "'.");
 
   return static_cast<int64_t>(result);
+}
+
+// Bytes of the wanted files that have no disk blocks yet. Files are only
+// located while the download is open, else they count in full.
+int64_t
+allocatable_size_bytes(core::Download* download) {
+  int64_t result = 0;
+
+  for (const auto& file : *download->file_list()) {
+    if (file->priority() == torrent::PRIORITY_OFF || file->is_padding())
+      continue;
+
+    struct stat info{};
+    auto        path      = file->frozen_path().str();
+    int64_t     allocated = !path.empty() && ::stat(path.c_str(), &info) == 0 ? int64_t{info.st_blocks} * 512 : 0;
+
+    result += std::max<int64_t>(int64_t(file->size_bytes()) - allocated, 0);
+  }
+
+  return result;
+}
+
+// Only known for open downloads.
+bool
+is_enough_diskspace(core::Download* download) {
+  return !download->is_open() ||
+         static_cast<uint64_t>(allocatable_size_bytes(download)) <= download->file_list()->free_diskspace_no_cache();
 }
 
 // The name of the directory that holds the download's data.
@@ -1040,6 +1068,8 @@ initialize_command_download() {
   CMD2_DL       ("d.message.alert",   [](auto* download, auto) { return retrieve_d_message_alert(download); });
   CMD2_DL       ("d.is_done",         [](auto* download, auto) { return static_cast<int64_t>(download->is_done()); });
 
+  CMD2_DL       ("d.allocatable_size_bytes", [](auto* download, auto) { return allocatable_size_bytes(download); });
+  CMD2_DL       ("d.is_enough_diskspace",    [](auto* download, auto) { return static_cast<int64_t>(is_enough_diskspace(download)); });
   CMD2_DL       ("d.selected_size_bytes", [](auto* download, auto) { return selected_size_bytes(download); });
   CMD2_DL       ("d.eta.seconds",         [](auto* download, auto) { return eta_seconds(download); });
   CMD2_DL       ("d.eta.time",            [](auto* download, auto) { return retrieve_d_eta_time(download); });
@@ -1298,7 +1328,7 @@ initialize_command_download() {
   rpc::rpc.mark_safe("d.custom4");
   rpc::rpc.mark_safe("d.custom5");
 
-  for (const auto name : {"d.custom.as_value", "d.parent_dir", "d.message.alert", "d.is_done", "d.selected_size_bytes",
+  for (const auto name : {"d.allocatable_size_bytes", "d.is_enough_diskspace", "d.custom.as_value", "d.parent_dir", "d.message.alert", "d.is_done", "d.selected_size_bytes",
                           "d.eta.seconds", "d.eta.time", "d.tracker_domain", "d.tracker_alias", "d.tracker_scrape.downloaded",
                           "d.tracker_scrape.complete", "d.tracker_scrape.incomplete", "trackers.alias.items"})
     rpc::rpc.mark_safe(name);

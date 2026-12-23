@@ -82,7 +82,15 @@ WindowDownloadList::page_size(const std::string layout_name) {
 
 int
 WindowDownloadList::page_size() {
-  return page_size(rpc::call_command_string("ui.torrent_list.layout"));
+  return page_size(layout_name());
+}
+
+std::string
+WindowDownloadList::layout_name() const {
+  if (m_view != nullptr && collapsed_views().count(m_view->name()) != 0)
+    return "columns";
+
+  return rpc::call_command_string("ui.torrent_list.layout");
 }
 
 void
@@ -113,7 +121,7 @@ WindowDownloadList::redraw() {
 
   m_canvas->set_attr(0, 0, -1, RCOLOR_TITLE);
 
-  const std::string layout_name = rpc::call_command_string("ui.torrent_list.layout");
+  const std::string layout_name = this->layout_name();
 
   if (layout_name == "columns") {
     redraw_columns();
@@ -224,7 +232,10 @@ WindowDownloadList::render_columns(core::Download* item, bool narrow, int pos, i
 
     if (item != nullptr) {
       try {
-        text = rpc::convert_to_string(rpc::call_object(command, target));
+        // The command may replace the color of its cell.
+        canvas_color() = spec.color;
+        text  = rpc::convert_to_string(rpc::call_object(command, target));
+        color = canvas_color();
       } catch (torrent::input_error& e) {
         text  = e.what();
         color = "C" + std::to_string(RCOLOR_ALARM) + "/" + std::to_string(spec.width);

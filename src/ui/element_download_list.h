@@ -31,6 +31,7 @@ public:
   static std::map<int, std::string>& custom_bindings();
   void        bind_custom_key(int key);
 
+
   void        receive_next();
   void        receive_prev();
 

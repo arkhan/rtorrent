@@ -169,6 +169,10 @@ TestCommandDownload::test_extension_queries() {
   CPPUNIT_ASSERT(call_d("d.selected_size_bytes", download).as_value() <= int64_t(16));
   CPPUNIT_ASSERT_NO_THROW(call_d("d.eta.time", download));
 
+  // Closed, so nothing is known about the disk and nothing gets refused.
+  CPPUNIT_ASSERT_EQUAL(int64_t(16), call_d("d.allocatable_size_bytes", download).as_value());
+  CPPUNIT_ASSERT_EQUAL(int64_t(1), call_d("d.is_enough_diskspace", download).as_value());
+
   download->file_list()->set_root_dir("/tmp/parent/child");
   CPPUNIT_ASSERT_EQUAL(std::string("child"), call_d("d.parent_dir", download).as_string());
 }

@@ -23,6 +23,9 @@ public:
   int                 page_size(const std::string layout_name);
   int                 page_size();
 
+  // 'ui.torrent_list.layout', unless the view is collapsed.
+  std::string         layout_name() const;
+
 private:
   core::View*         m_view{};
 

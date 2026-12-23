@@ -41,6 +41,9 @@
 #define DL_TRIGGER_EVENT(download, event_name)                          \
   rpc::commands.call_catch(event_name, rpc::make_target(download), torrent::Object(), "Event '" event_name "' failed: ");
 
+// Defined in command_download.cc.
+bool is_enough_diskspace(core::Download* download);
+
 namespace core {
 
 // Set while resume() reports a failed start to the 'active' removal hooks.
@@ -631,6 +634,11 @@ DownloadList::resume(Download* download, int flags) {
     // Update the priority to ensure it has the correct
     // seeding/unfinished modifiers.
     download->set_priority(download->priority());
+
+    if (rpc::call_command_value("system.file.allocate") != 0 && !download->is_done() &&
+        !is_enough_diskspace(download))
+      throw torrent::input_error("Not enough disk space to allocate its files.");
+
     download->download()->start(download->resume_flags());
 
     // A start that works retires the failure an earlier resume reported.
