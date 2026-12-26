@@ -10,7 +10,7 @@ Changes in this fork
 --------------------
 
 This fork ports the features of [rtorrent-ps-ch](https://github.com/chros73/rtorrent-ps-ch) on top of
-[rakshasa/rtorrent](https://github.com/rakshasa/rtorrent) 0.16.31 (`0809a9c0`). Build and install it together with
+[rakshasa/rtorrent](https://github.com/rakshasa/rtorrent) 0.16.32 (`e622107c`). Build and install it together with
 [arkhan/libtorrent](https://github.com/arkhan/libtorrent); upstream libtorrent is not enough.
 
 ### Display
